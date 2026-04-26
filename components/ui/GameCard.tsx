@@ -1,207 +1,243 @@
 'use client';
 
 import React from 'react';
+import type { ProcessingMethod, Satisfaction } from '@/lib/types';
+import { PROCESSING_METHODS } from '@/lib/data';
 
-interface GameCardProps {
-  selected?: boolean;
-  onClick?: () => void;
-  className?: string;
-  children: React.ReactNode;
-  disabled?: boolean;
-  reveal?: boolean;
-}
+// ===== 処理方法バッジ =====
 
-export function GameCard({
-  selected = false,
-  onClick,
-  className = '',
-  children,
-  disabled = false,
-  reveal = false,
-}: GameCardProps) {
-  return (
-    <div
-      onClick={disabled ? undefined : onClick}
-      className={[
-        'rounded-xl border-2 transition-all duration-200 select-none',
-        'bg-white shadow-sm',
-        !disabled && onClick ? 'cursor-pointer hover:-translate-y-1 hover:shadow-md active:scale-95' : '',
-        selected
-          ? 'border-indigo-500 shadow-indigo-100 shadow-lg -translate-y-1'
-          : 'border-stone-200',
-        disabled ? 'opacity-60 cursor-not-allowed' : '',
-        reveal ? 'animate-card-reveal' : '',
-        className,
-      ].join(' ')}
-    >
-      {children}
-    </div>
-  );
-}
-
-interface PhaseHeaderProps {
-  phase: string;
-  title: string;
-  description?: string;
-  roundInfo?: string;
-}
-
-export function PhaseHeader({ phase, title, description, roundInfo }: PhaseHeaderProps) {
-  return (
-    <div className="mb-6 animate-fade-in-up">
-      <div className="flex items-center gap-2 mb-2">
-        <span className="text-xs font-semibold tracking-wider text-indigo-500 uppercase bg-indigo-50 px-2 py-1 rounded-full">
-          {phase}
-        </span>
-        {roundInfo && (
-          <span className="text-xs text-stone-500 bg-stone-100 px-2 py-1 rounded-full">
-            {roundInfo}
-          </span>
-        )}
-      </div>
-      <h1 className="text-2xl font-bold text-stone-800 leading-tight">{title}</h1>
-      {description && (
-        <p className="mt-2 text-sm text-stone-500 leading-relaxed">{description}</p>
-      )}
-    </div>
-  );
-}
-
-interface ActionGuideProps {
-  text: string;
-  icon?: string;
-}
-
-export function ActionGuide({ text, icon = '👆' }: ActionGuideProps) {
-  return (
-    <div className="flex items-center gap-2 bg-indigo-50 border border-indigo-100 rounded-lg px-4 py-3 mb-6">
-      <span className="text-lg">{icon}</span>
-      <p className="text-sm font-medium text-indigo-700">{text}</p>
-    </div>
-  );
-}
-
-interface PrimaryButtonProps {
-  onClick: () => void;
-  children: React.ReactNode;
-  disabled?: boolean;
-  className?: string;
+interface ProcessingBadgeProps {
+  method: ProcessingMethod;
   size?: 'sm' | 'md' | 'lg';
-  variant?: 'primary' | 'secondary' | 'ghost';
+  showCost?: boolean;
 }
 
-export function PrimaryButton({
-  onClick,
-  children,
-  disabled = false,
-  className = '',
-  size = 'md',
-  variant = 'primary',
-}: PrimaryButtonProps) {
-  const sizeClasses = {
-    sm: 'px-4 py-2 text-sm',
-    md: 'px-6 py-3 text-base',
-    lg: 'px-8 py-4 text-lg',
+export function ProcessingBadge({ method, size = 'md', showCost = false }: ProcessingBadgeProps) {
+  const info = PROCESSING_METHODS[method];
+  const icons: Record<ProcessingMethod, string> = {
+    reuse: '♻',
+    direct: '⬛',
+    reduction: '⬇',
+    reject: '✕',
   };
 
-  const variantClasses = {
-    primary: 'bg-indigo-600 text-white hover:bg-indigo-700 active:bg-indigo-800 shadow-sm shadow-indigo-200',
-    secondary: 'bg-white text-indigo-600 border-2 border-indigo-200 hover:bg-indigo-50 active:bg-indigo-100',
-    ghost: 'text-stone-600 hover:bg-stone-100 active:bg-stone-200',
-  };
+  const sizeClass = {
+    sm: 'text-xs px-2 py-0.5 gap-1',
+    md: 'text-sm px-2.5 py-1 gap-1.5',
+    lg: 'text-base px-3 py-1.5 gap-2',
+  }[size];
 
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className={[
-        'rounded-xl font-semibold transition-all duration-150 active:scale-95',
-        'disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100',
-        sizeClasses[size],
-        variantClasses[variant],
-        className,
-      ].join(' ')}
+    <span
+      className={`inline-flex items-center rounded font-medium ${sizeClass}`}
+      style={{
+        background: info.bgColor,
+        color: info.color,
+        border: `1.5px solid ${info.color}`,
+      }}
     >
-      {children}
-    </button>
+      <span>{icons[method]}</span>
+      <span>{info.label}</span>
+      {showCost && <span className="opacity-70 text-xs">({info.costLabel})</span>}
+    </span>
   );
 }
 
-interface SoilBadgeProps {
-  low: number;
-  high: number;
-  showLabel?: boolean;
+// ===== 量バッジ =====
+
+interface QuantityBadgeProps {
+  level: 'small' | 'medium';
+  value?: number;
+  size?: 'sm' | 'md';
 }
 
-export function SoilBadge({ low, high, showLabel = true }: SoilBadgeProps) {
+export function QuantityBadge({ level, value, size = 'md' }: QuantityBadgeProps) {
+  const label = level === 'medium' ? '中くらい' : '少なめ';
+  const sizeClass = size === 'sm' ? 'text-xs px-2 py-0.5' : 'text-sm px-2.5 py-1';
+
   return (
-    <div className="flex gap-2">
-      <div className="flex items-center gap-1 bg-amber-100 text-amber-700 px-2 py-1 rounded-full text-xs font-semibold">
-        <span>🟡</span>
-        {showLabel && <span>低濃度</span>}
-        <span>{low}</span>
-      </div>
-      <div className="flex items-center gap-1 bg-orange-100 text-orange-700 px-2 py-1 rounded-full text-xs font-semibold">
-        <span>🔴</span>
-        {showLabel && <span>高濃度</span>}
-        <span>{high}</span>
-      </div>
-    </div>
+    <span
+      className={`inline-flex items-center gap-1 rounded font-medium ${sizeClass}`}
+      style={{
+        background: 'var(--paper-dark)',
+        color: 'var(--ink)',
+        border: '1.5px solid var(--line)',
+      }}
+    >
+      {label}
+      {value !== undefined && <span className="font-bold">{value}個</span>}
+    </span>
   );
 }
 
-interface ProgressBarProps {
-  value: number;
-  max: number;
-  color?: 'indigo' | 'green' | 'amber' | 'red';
-  label?: string;
+// ===== 納得度バッジ =====
+
+interface SatisfactionBadgeProps {
+  satisfaction: Satisfaction;
+  size?: 'sm' | 'md' | 'lg';
 }
 
-export function ProgressBar({ value, max, color = 'indigo', label }: ProgressBarProps) {
-  const pct = max > 0 ? Math.min((value / max) * 100, 100) : 0;
-  const colorClass = {
-    indigo: 'bg-indigo-500',
-    green: 'bg-green-500',
-    amber: 'bg-amber-500',
-    red: 'bg-red-500',
-  }[color];
+export function SatisfactionBadge({ satisfaction, size = 'md' }: SatisfactionBadgeProps) {
+  const config: Record<Satisfaction, { label: string; symbol: string; bg: string; color: string; border: string }> = {
+    ok: { label: '納得できる', symbol: '○', bg: 'var(--ok-bg)', color: 'var(--ok)', border: 'var(--ok)' },
+    maybe: { label: '悩ましいが受け入れうる', symbol: '△', bg: 'var(--maybe-bg)', color: 'var(--maybe)', border: 'var(--maybe)' },
+    no: { label: '無理がある', symbol: '×', bg: 'var(--no-bg)', color: 'var(--no)', border: 'var(--no)' },
+  };
+  const c = config[satisfaction];
+
+  const sizeClass = {
+    sm: 'text-xs px-1.5 py-0.5',
+    md: 'text-sm px-2.5 py-1',
+    lg: 'text-base px-3 py-1.5',
+  }[size];
+
+  const symbolSize = {
+    sm: 'text-sm font-bold',
+    md: 'text-base font-bold',
+    lg: 'text-xl font-bold',
+  }[size];
 
   return (
-    <div>
-      {label && (
-        <div className="flex justify-between text-xs text-stone-500 mb-1">
-          <span>{label}</span>
-          <span>{value}/{max}</span>
+    <span
+      className={`inline-flex items-center gap-1.5 rounded font-medium ${sizeClass}`}
+      style={{ background: c.bg, color: c.color, border: `2px solid ${c.border}` }}
+    >
+      <span className={symbolSize}>{c.symbol}</span>
+      <span>{c.label}</span>
+    </span>
+  );
+}
+
+// ===== 調整ステータスバッジ =====
+
+interface AdjustmentBadgeProps {
+  status: 'adopted' | 'reduced' | 'withdrawn';
+}
+
+export function AdjustmentBadge({ status }: AdjustmentBadgeProps) {
+  const config = {
+    adopted: { label: '採用', className: 'status-adopted' },
+    reduced: { label: '縮小', className: 'status-reduced' },
+    withdrawn: { label: '見送り', className: 'status-withdrawn' },
+  };
+  const c = config[status];
+
+  return (
+    <span className={`inline-flex items-center px-2.5 py-1 rounded text-sm font-medium ${c.className}`}>
+      {c.label}
+    </span>
+  );
+}
+
+// ===== 地域カード =====
+
+interface RegionCardProps {
+  name: string;
+  recognitionLevel: number;
+  acceptanceMood: number;
+  transportCost: number;
+  regionModifier: number;
+  geographicCondition: string;
+  shortDescription: string;
+  compact?: boolean;
+}
+
+export function RegionCard({
+  name,
+  recognitionLevel,
+  acceptanceMood,
+  transportCost,
+  regionModifier,
+  geographicCondition,
+  shortDescription,
+  compact = false,
+}: RegionCardProps) {
+  return (
+    <div className="card-base p-3">
+      <div className="font-bold text-base mb-1">{name}</div>
+      {!compact && (
+        <p className="text-xs mb-2" style={{ color: '#555' }}>{shortDescription}</p>
+      )}
+      <div className="grid grid-cols-2 gap-1 text-xs">
+        <div className="flex items-center gap-1">
+          <span style={{ color: 'var(--line)' }}>認知度</span>
+          <LevelDots level={recognitionLevel} color="#2D4A6A" />
+        </div>
+        <div className="flex items-center gap-1">
+          <span style={{ color: 'var(--line)' }}>受容度</span>
+          <LevelDots level={acceptanceMood} color="#4A7C59" />
+        </div>
+        <div className="flex items-center gap-1">
+          <span style={{ color: 'var(--line)' }}>輸送コスト</span>
+          <span className="font-bold">{transportCost}</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <span style={{ color: 'var(--line)' }}>地域補正</span>
+          <span
+            className="font-bold"
+            style={{ color: regionModifier > 0 ? '#4A7C59' : regionModifier < 0 ? '#B13A32' : 'var(--ink)' }}
+          >
+            {regionModifier > 0 ? `+${regionModifier}` : regionModifier}
+          </span>
+        </div>
+      </div>
+      {!compact && (
+        <div className="mt-2 text-xs" style={{ color: '#666' }}>
+          <span style={{ color: 'var(--line)' }}>地理条件：</span>{geographicCondition}
         </div>
       )}
-      <div className="h-2 bg-stone-100 rounded-full overflow-hidden">
-        <div
-          className={`h-full ${colorClass} rounded-full transition-all duration-500`}
-          style={{ width: `${pct}%` }}
-        />
-      </div>
     </div>
   );
 }
 
-interface InfoBoxProps {
-  title: string;
-  children: React.ReactNode;
-  variant?: 'info' | 'warning' | 'success' | 'neutral';
+function LevelDots({ level, color }: { level: number; color: string }) {
+  return (
+    <div className="flex gap-0.5">
+      {[1, 2, 3, 4, 5].map(i => (
+        <div
+          key={i}
+          className="w-2 h-2 rounded-full"
+          style={{ background: i <= level ? color : 'var(--paper-dark)', border: '1px solid var(--line)' }}
+        />
+      ))}
+    </div>
+  );
 }
 
-export function InfoBox({ title, children, variant = 'info' }: InfoBoxProps) {
-  const styles = {
-    info: 'bg-blue-50 border-blue-200 text-blue-800',
-    warning: 'bg-amber-50 border-amber-200 text-amber-800',
-    success: 'bg-green-50 border-green-200 text-green-800',
-    neutral: 'bg-stone-50 border-stone-200 text-stone-700',
-  };
+// ===== 土壌ストック表示 =====
 
+interface SoilStockProps {
+  total: number;
+  remaining: number;
+  outputAmount: number;
+}
+
+export function SoilStockDisplay({ total, remaining, outputAmount }: SoilStockProps) {
   return (
-    <div className={`border rounded-xl p-4 ${styles[variant]}`}>
-      <p className="text-xs font-semibold uppercase tracking-wider mb-1 opacity-70">{title}</p>
-      <div className="text-sm">{children}</div>
+    <div className="card-base-paper p-3">
+      <div className="text-xs font-bold mb-2" style={{ color: 'var(--line)' }}>福島ストック</div>
+      <div className="flex flex-wrap gap-1">
+        {Array.from({ length: total }).map((_, i) => {
+          const isOutput = i < outputAmount;
+          const isRemaining = i >= outputAmount;
+          return (
+            <div
+              key={i}
+              className="w-4 h-4 rounded-sm"
+              style={{
+                background: isOutput ? '#4A7C59' : isRemaining ? '#8B6914' : 'var(--paper-dark)',
+                border: `1px solid ${isOutput ? '#2E7D32' : '#6B4F0A'}`,
+                opacity: isOutput ? 0.5 : 1,
+              }}
+              title={isOutput ? '搬出済み' : '残り'}
+            />
+          );
+        })}
+      </div>
+      <div className="mt-2 flex gap-4 text-xs">
+        <span><span style={{ color: 'var(--line)' }}>残り：</span><strong>{remaining}個</strong></span>
+        <span><span style={{ color: 'var(--line)' }}>搬出：</span><strong>{outputAmount}個</strong></span>
+      </div>
     </div>
   );
 }

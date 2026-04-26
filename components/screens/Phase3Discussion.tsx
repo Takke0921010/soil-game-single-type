@@ -1,613 +1,602 @@
 'use client';
 
-import React, { useState } from 'react';
-import type { GameState, ProposalCard, EventCard } from '@/lib/types';
-import { PROPOSAL_CARDS, VALUE_CATEGORY_INFO, EVENT_CARDS } from '@/lib/data';
-import { getCurrentRound, getCurrentDiscussion, getRegionById, getProfileByRegionId } from '@/lib/gameLogic';
-import { GameCard, PhaseHeader, ActionGuide, PrimaryButton, SoilBadge, InfoBox } from '@/components/ui/GameCard';
+import React, { useState, useEffect } from 'react';
+import type { GameState, ProcessingMethod, QuantityLevel, Satisfaction } from '@/lib/types';
+import {
+  getCurrentRegion,
+  getResidentPlayerId,
+  getProposerPlayerIds,
+} from '@/lib/gameLogic';
+import {
+  PROCESSING_METHODS,
+  PROPOSAL_OPTIONS,
+  getMediumQuantity,
+  getSmallQuantity,
+  getQuantityValue,
+} from '@/lib/data';
+import { ProcessingBadge, SatisfactionBadge } from '@/components/ui/GameCard';
 
-// ===== ラウンド開始画面 =====
-
-interface RoundStartScreenProps {
+interface Phase3ScreenProps {
   state: GameState;
-  onStart: () => void;
+  onAddProposal: (regionId: string, proposal: { playerId: number; method: ProcessingMethod; quantity: QuantityLevel | null }) => void;
+  onProposalNext: () => void;
+  onToConclusion: () => void;
+  onSetConclusion: (regionId: string, method: ProcessingMethod, quantity: QuantityLevel | null, satisfaction: Satisfaction, note: string) => void;
+  onRegionDone: () => void;
 }
 
-export function RoundStartScreen({ state, onStart }: RoundStartScreenProps) {
-  const round = getCurrentRound(state);
-  if (!round) return null;
+export function Phase3Screen({
+  state,
+  onAddProposal,
+  onProposalNext,
+  onToConclusion,
+  onSetConclusion,
+  onRegionDone,
+}: Phase3ScreenProps) {
+  const { ui, players, regions, currentRegionIndex } = state;
+  const currentRegion = getCurrentRegion(state);
+  const residentId = currentRegion ? getResidentPlayerId(state, currentRegion.id) : null;
+  const proposerIds = currentRegion ? getProposerPlayerIds(state, currentRegion.id) : [];
+  const step = ui.phase3Step;
+
+  // 地域一覧サイドバー
+  const regionProgress = regions.map((r, i) => ({
+    region: r,
+    done: i < currentRegionIndex,
+    active: i === currentRegionIndex,
+  }));
+
+  if (!currentRegion) return null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-indigo-900 to-indigo-800 flex flex-col items-center justify-center px-6 py-12">
-      <div className="max-w-md w-full text-center space-y-6 animate-fade-in-up">
-        <div>
-          <div className="inline-block bg-white/20 text-white px-4 py-2 rounded-full text-sm font-semibold mb-4">
-            フェーズ3 · 地域議論
+    <div className="min-h-screen p-4 pb-6" style={{ background: 'var(--paper)' }}>
+      <div className="max-w-3xl mx-auto">
+        {/* ヘッダー */}
+        <div className="mb-4 animate-fade-in">
+          <div className="flex items-center gap-2 mb-1">
+            <div className="px-2 py-0.5 rounded text-xs font-bold tracking-wider" style={{ background: 'var(--paper-dark)', color: 'var(--line)' }}>
+              フェーズ3
+            </div>
+            <span className="text-sm" style={{ color: 'var(--line)' }}>地域ごとの案を考える</span>
           </div>
-          <div className="text-6xl font-black text-white mb-2">
-            ラウンド {round.roundNumber}
+
+          {/* 地域進捗 */}
+          <div className="flex gap-1.5 mt-2">
+            {regionProgress.map(({ region, done, active }) => (
+              <div
+                key={region.id}
+                className="px-2 py-0.5 rounded text-xs font-medium"
+                style={{
+                  background: active ? '#2D4A6A' : done ? '#4A7C59' : 'var(--paper-dark)',
+                  color: active || done ? 'white' : 'var(--line)',
+                }}
+              >
+                {done ? '✓ ' : ''}{region.name}
+              </div>
+            ))}
           </div>
-          <p className="text-indigo-200">全{4}ラウンド中</p>
         </div>
 
-        {/* 土壌残量 */}
-        <div className="bg-white/15 backdrop-blur rounded-2xl p-5">
-          <p className="text-white/70 text-xs mb-3 font-semibold">福島の残り土壌</p>
-          <div className="flex justify-center gap-6">
-            <div className="text-center">
-              <div className="text-3xl font-black text-amber-300">{state.soil.lowRemaining}</div>
-              <div className="text-white/60 text-xs">🟡 低濃度</div>
+        {/* 現在の地域カード */}
+        <div
+          className="card-base p-4 mb-4 animate-card-reveal"
+          style={{ borderLeft: '4px solid #2D4A6A' }}
+        >
+          <div className="flex items-start justify-between mb-2">
+            <div>
+              <div className="text-xs" style={{ color: 'var(--line)' }}>現在の地域</div>
+              <div className="text-xl font-bold">{currentRegion.name}</div>
             </div>
-            <div className="text-center">
-              <div className="text-3xl font-black text-orange-300">{state.soil.highRemaining}</div>
-              <div className="text-white/60 text-xs">🔴 高濃度</div>
+            <div className="text-right text-xs" style={{ color: 'var(--line)' }}>
+              <div>住民役：<strong style={{ color: '#2D4A6A' }}>
+                {players.find(p => p.id === residentId)?.name}
+              </strong></div>
+              <div>輸送コスト：<strong>{currentRegion.transportCost}</strong></div>
             </div>
           </div>
+          <p className="text-sm" style={{ color: '#555' }}>{currentRegion.shortDescription}</p>
+
+          {/* 受入条件の表示 */}
+          <AcceptanceConditionDisplay state={state} regionId={currentRegion.id} />
         </div>
 
-        {/* このラウンドで議論する地域 */}
-        <div className="bg-white/10 rounded-2xl p-5">
-          <p className="text-white/70 text-xs font-semibold mb-3">このラウンドで議論する地域</p>
-          <div className="space-y-2">
-            {round.targetRegionIds.map(regionId => {
-              const region = getRegionById(state, regionId);
-              return (
-                <div key={regionId} className="bg-white/15 rounded-xl px-4 py-3 flex items-center gap-3">
-                  <div className="w-2 h-2 bg-amber-400 rounded-full" />
-                  <div className="text-left">
-                    <p className="text-white font-semibold text-sm">{region?.name}</p>
-                    <p className="text-white/50 text-xs">{region?.prefecture}</p>
-                  </div>
+        {/* ステップ別コンテンツ */}
+        {step === 'proposals' && (
+          <ProposalStep
+            state={state}
+            regionId={currentRegion.id}
+            proposerIds={proposerIds}
+            onAddProposal={onAddProposal}
+            onProposalNext={onProposalNext}
+            onToConclusion={onToConclusion}
+          />
+        )}
+
+        {step === 'reveal' && (
+          <RevealStep
+            state={state}
+            regionId={currentRegion.id}
+            proposerIds={proposerIds}
+            onToConclusion={onToConclusion}
+          />
+        )}
+
+        {step === 'conclusion' && (
+          <ConclusionStep
+            state={state}
+            regionId={currentRegion.id}
+            residentId={residentId}
+            onSetConclusion={onSetConclusion}
+            onRegionDone={onRegionDone}
+            isLastRegion={currentRegionIndex >= regions.length - 1}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ===== 受入条件表示 =====
+
+function AcceptanceConditionDisplay({ state, regionId }: { state: GameState; regionId: string }) {
+  const cond = state.acceptanceConditions[regionId];
+  const cards = state.valueCards[regionId];
+  const [open, setOpen] = useState(true);
+  if (!cond) return null;
+
+  return (
+    <div className="mt-2">
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="text-xs font-bold flex items-center gap-1"
+        style={{ color: 'var(--line)' }}
+      >
+        <span>{open ? '▼' : '▶'}</span>
+        住民カード・受入条件
+      </button>
+      {open && (
+        <div className="mt-2 p-2 rounded text-xs" style={{ background: 'var(--paper-dark)' }}>
+          {/* 価値観カード */}
+          {cards && (
+            <div className="flex flex-wrap gap-1 mb-2">
+              {cards.nature_safety && (
+                <span className="px-1.5 py-0.5 rounded" style={{ background: '#E8F5E9', color: '#2E7D32' }}>
+                  自然安心:{cards.nature_safety.option}
+                </span>
+              )}
+              {cards.fairness && (
+                <span className="px-1.5 py-0.5 rounded" style={{ background: 'var(--ok-bg)', color: 'var(--ok)' }}>
+                  分け方:{cards.fairness.option}
+                </span>
+              )}
+              {cards.cost && (
+                <span className="px-1.5 py-0.5 rounded" style={{ background: 'var(--reduction-bg)', color: 'var(--reduction)' }}>
+                  費用:{cards.cost.option}
+                </span>
+              )}
+            </div>
+          )}
+          {/* 受入条件 */}
+          <div className="grid grid-cols-3 gap-2">
+            {(['reuse', 'direct', 'reduction'] as const).map(m => (
+              <div key={m} className="text-center">
+                <div className="text-xs" style={{ color: PROCESSING_METHODS[m].color }}>
+                  {PROCESSING_METHODS[m].label}
                 </div>
-              );
-            })}
+                <div className="font-bold" style={{ color: PROCESSING_METHODS[m].color }}>
+                  {m === 'reuse' ? cond.reuseLimit : m === 'direct' ? cond.directLimit : cond.reductionLimit}個まで
+                </div>
+              </div>
+            ))}
           </div>
+          {cond.anxiousMethod !== 'none' && (
+            <div className="mt-1 px-1.5 py-0.5 rounded" style={{ background: 'var(--no-bg)', color: 'var(--no)' }}>
+              ⚠ 特に不安：{PROCESSING_METHODS[cond.anxiousMethod].label}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ===== 提案ステップ =====
+
+function ProposalStep({
+  state,
+  regionId,
+  proposerIds,
+  onAddProposal,
+  onProposalNext,
+  onToConclusion,
+}: {
+  state: GameState;
+  regionId: string;
+  proposerIds: number[];
+  onAddProposal: Phase3ScreenProps['onAddProposal'];
+  onProposalNext: () => void;
+  onToConclusion: () => void;
+}) {
+  const { ui, players, playerCount } = state;
+  const currentProposerIdx = ui.proposalsDone;
+  const currentProposerId = proposerIds[currentProposerIdx];
+  const currentProposer = players.find(p => p.id === currentProposerId);
+  const [selected, setSelected] = useState<string | null>(null);
+  const medium = getMediumQuantity(playerCount);
+  const small = getSmallQuantity(playerCount);
+  const allDone = currentProposerIdx >= proposerIds.length;
+
+  useEffect(() => {
+    setSelected(null);
+  }, [currentProposerId]);
+
+  if (allDone) {
+    return (
+      <div className="card-base p-4 text-center animate-fade-in">
+        <div className="text-base font-bold mb-2">全員の提案が完了しました</div>
+        <p className="text-sm mb-4" style={{ color: '#555' }}>同時に提案を公開して、結論を話し合いましょう。</p>
+        <button onClick={onToConclusion} className="btn-primary px-6 py-2.5 text-sm">
+          提案を公開・結論を決める →
+        </button>
+      </div>
+    );
+  }
+
+  const handleConfirm = () => {
+    if (!selected) return;
+    const opt = PROPOSAL_OPTIONS.find(o => o.id === selected);
+    if (!opt) return;
+    onAddProposal(regionId, {
+      playerId: currentProposerId,
+      method: opt.method,
+      quantity: opt.quantity,
+    });
+    onProposalNext();
+  };
+
+  return (
+    <div className="animate-fade-in">
+      <div className="card-base p-4 mb-4" style={{ border: '2px solid #2D4A6A' }}>
+        <div className="flex items-center gap-2 mb-3">
+          <div className="w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold text-white" style={{ background: '#2D4A6A' }}>
+            {currentProposerId}
+          </div>
+          <div>
+            <div className="font-bold">{currentProposer?.name} さんの提案</div>
+            <div className="text-xs" style={{ color: 'var(--line)' }}>
+              提案役 {currentProposerIdx + 1}/{proposerIds.length} — 他の人は見ないでください
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          {PROPOSAL_OPTIONS.map(opt => {
+            const isSelected = selected === opt.id;
+            const info = PROCESSING_METHODS[opt.method];
+            const qty = opt.quantity ? getQuantityValue(opt.quantity, playerCount) : null;
+
+            return (
+              <button
+                key={opt.id}
+                onClick={() => setSelected(opt.id)}
+                className="selectable-card p-3 rounded text-left flex items-center gap-3"
+                style={{
+                  background: isSelected ? `${info.color}10` : 'white',
+                  border: `2px solid ${isSelected ? info.color : 'var(--line)'}`,
+                  boxShadow: isSelected ? `0 0 0 2px ${info.color}30` : 'none',
+                }}
+              >
+                <div
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0"
+                  style={{
+                    background: isSelected ? info.color : 'var(--paper-dark)',
+                    color: isSelected ? 'white' : 'var(--line)',
+                  }}
+                >
+                  {opt.id}
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <ProcessingBadge method={opt.method} size="sm" />
+                    {opt.quantity && (
+                      <span
+                        className="text-xs px-2 py-0.5 rounded font-medium"
+                        style={{ background: 'var(--paper-dark)', color: 'var(--ink)', border: '1px solid var(--line)' }}
+                      >
+                        {opt.quantity === 'medium' ? `中くらい(${medium}個)` : `少なめ(${small}個)`}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs mt-0.5" style={{ color: '#555' }}>{opt.label}</div>
+                  {opt.method !== 'reject' && qty !== null && (
+                    <div className="text-xs mt-0.5" style={{ color: info.color }}>
+                      費用の目安：
+                      {/* 費用ヒント表示 */}
+                      {info.label}(費用{info.cost}) × {qty}個
+                    </div>
+                  )}
+                </div>
+              </button>
+            );
+          })}
         </div>
 
         <button
-          onClick={onStart}
-          className="w-full bg-white text-indigo-700 font-bold text-lg py-4 rounded-2xl hover:bg-indigo-50 active:scale-95 transition-all shadow-lg"
+          onClick={handleConfirm}
+          disabled={!selected}
+          className="btn-primary w-full py-2.5 text-sm mt-4"
         >
-          議論をはじめる →
+          この提案で確定 →
         </button>
       </div>
     </div>
   );
 }
 
-// ===== 提案カード選択画面 =====
+// ===== 公開ステップ =====
 
-interface ProposalSelectionScreenProps {
-  state: GameState;
-  onSelectProposal: (playerId: number, proposalCardId: string) => void;
-  onReveal: () => void;
-}
-
-export function ProposalSelectionScreen({
+function RevealStep({
   state,
-  onSelectProposal,
-  onReveal,
-}: ProposalSelectionScreenProps) {
-  const round = getCurrentRound(state);
-  const disc = getCurrentDiscussion(state);
-  if (!round || !disc) return null;
-
-  const region = getRegionById(state, disc.regionId);
-  const profile = getProfileByRegionId(state, disc.regionId);
-
-  // この地域を担当するプレイヤー
-  const regionPlayerId = Object.entries(state.playerRegionMap)
-    .find(([, rid]) => rid === disc.regionId)?.[0];
-  const regionPlayerName = regionPlayerId
-    ? state.players.find(p => p.id === parseInt(regionPlayerId))?.name
-    : null;
-
-  // 全プレイヤーが選択済みか
-  const allSelected = state.players.every(p =>
-    disc.proposalSelections.some(s => s.playerId === p.id)
-  );
-
-  // 現在表示中のプレイヤーID（提案カードを順に選ばせる）
-  const nextPlayerToSelect = state.players.find(p =>
-    !disc.proposalSelections.some(s => s.playerId === p.id)
-  );
-
-  // 各プレイヤーの選択状況
-  const getPlayerSelection = (playerId: number) =>
-    disc.proposalSelections.find(s => s.playerId === playerId);
-
-  return (
-    <div className="min-h-screen bg-[#f5f4f0] flex flex-col pb-6">
-      {/* ヘッダー */}
-      <div className="bg-white border-b border-stone-200 px-4 py-3">
-        <div className="flex items-center justify-between max-w-lg mx-auto">
-          <div>
-            <p className="text-xs text-stone-500">
-              ラウンド{round.roundNumber} · {state.ui.currentDiscussionIndex + 1}/{round.discussions.length}地域目
-            </p>
-            <p className="font-bold text-stone-800">
-              {region?.name}
-              <span className="font-normal text-stone-500 text-sm ml-1">について提案する</span>
-            </p>
-          </div>
-          <SoilBadge low={state.soil.lowRemaining} high={state.soil.highRemaining} />
-        </div>
-      </div>
-
-      <div className="flex-1 px-4 py-5 max-w-lg mx-auto w-full">
-        {/* 地域情報 */}
-        <div className="bg-white border border-stone-200 rounded-xl p-4 mb-5">
-          <div className="flex items-start justify-between">
-            <div>
-              <p className="font-semibold text-stone-800">{region?.name}</p>
-              <p className="text-xs text-stone-500">{region?.prefecture} · 担当: {regionPlayerName ?? '未割当'}</p>
-            </div>
-            <div className="text-right text-xs text-stone-500">
-              <div>受容度 {'⭐'.repeat(region?.receptivity ?? 0)}</div>
-              <div>1R上限 {region?.roundLimit}</div>
-            </div>
-          </div>
-
-          {/* 住民の価値観 */}
-          {profile && (
-            <div className="mt-3 pt-3 border-t border-stone-100">
-              <p className="text-xs font-semibold text-stone-400 mb-1.5">この地域の住民の考え方</p>
-              <div className="space-y-1">
-                {(['nature_safety', 'fairness', 'cost'] as const).map(cat => {
-                  const card = profile.valueCards[cat];
-                  const info = VALUE_CATEGORY_INFO[cat];
-                  return (
-                    <div key={cat} className="flex items-center gap-1.5 text-xs">
-                      <span>{info.emoji}</span>
-                      <span className="text-indigo-600 font-medium">{card?.title ?? '未設定'}</span>
-                    </div>
-                  );
-                })}
-              </div>
-              <div className="mt-2 text-xs text-stone-500">
-                受入上限: 🟡{profile.acceptanceLimits.lowReuse + profile.acceptanceLimits.lowFinal}
-                　🔴{(profile.acceptanceLimits.highReduction) + (profile.acceptanceLimits.highDirectFinal ?? 0)}
-                {profile.acceptanceLimits.highDirectFinal === null && (
-                  <span className="text-red-500 ml-1">（直接最終処分は不可）</span>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 提案選択状況 */}
-        <div className="bg-white border border-stone-200 rounded-xl p-4 mb-5">
-          <p className="text-xs font-semibold text-stone-500 mb-2">提案選択状況</p>
-          <div className="space-y-1.5">
-            {state.players.map(player => {
-              const sel = getPlayerSelection(player.id);
-              return (
-                <div key={player.id} className="flex items-center gap-2 text-sm">
-                  <div className={`w-2 h-2 rounded-full ${sel ? 'bg-green-500' : player.id === nextPlayerToSelect?.id ? 'bg-indigo-400 animate-pulse' : 'bg-stone-200'}`} />
-                  <span className="text-stone-600 flex-1">{player.name}</span>
-                  {sel ? (
-                    <span className="text-green-600 font-medium text-xs">選択済み 🔒</span>
-                  ) : player.id === nextPlayerToSelect?.id ? (
-                    <span className="text-indigo-600 text-xs font-semibold">← 今ここ</span>
-                  ) : (
-                    <span className="text-stone-400 text-xs">待機中</span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 次に選択するプレイヤーの案内 */}
-        {nextPlayerToSelect && (
-          <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-3 mb-5 flex items-center gap-3">
-            <span className="text-2xl">📱</span>
-            <p className="text-sm font-semibold text-indigo-700">
-              {nextPlayerToSelect.name}さんが提案カードを選んでください（他は見ないこと）
-            </p>
-          </div>
-        )}
-
-        {/* 提案カード一覧 */}
-        {nextPlayerToSelect && (
-          <div className="space-y-2 mb-5">
-            <p className="text-xs font-semibold text-stone-500">提案カードを選んでください</p>
-            {PROPOSAL_CARDS.map(card => {
-              const alreadySelected = getPlayerSelection(nextPlayerToSelect.id)?.proposalCardId === card.id;
-              return (
-                <GameCard
-                  key={card.id}
-                  selected={alreadySelected}
-                  onClick={() => onSelectProposal(nextPlayerToSelect.id, card.id)}
-                  className="p-3"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="text-lg flex-shrink-0">
-                      {card.method === 'skip' ? '⏸️' : card.soilType === 'low' ? '🟡' : '🔴'}
-                    </div>
-                    <div className="flex-1">
-                      <p className="font-semibold text-stone-800 text-sm">{card.name}</p>
-                      <p className="text-xs text-stone-500 mt-0.5 leading-relaxed">{card.description}</p>
-                      {card.method !== 'skip' && (
-                        <div className="flex gap-3 mt-1.5 text-xs text-stone-500">
-                          {card.lowReuse > 0 && <span>再生利用 +{card.lowReuse}</span>}
-                          {card.lowFinal > 0 && <span>最終処分 +{card.lowFinal}</span>}
-                          {card.highReduction > 0 && <span>減容化 +{card.highReduction}</span>}
-                          {card.highDirectFinal > 0 && <span>直接処分 +{card.highDirectFinal}</span>}
-                        </div>
-                      )}
-                    </div>
-                    {alreadySelected && <span className="text-green-500 flex-shrink-0">✓</span>}
-                  </div>
-                </GameCard>
-              );
-            })}
-          </div>
-        )}
-
-        {/* 全員選択完了 → 公開へ */}
-        {allSelected && !disc.revealed && (
-          <div className="animate-fade-in-up">
-            <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-4 text-center">
-              <p className="text-green-700 font-semibold">全員が提案を選びました！</p>
-              <p className="text-xs text-green-600 mt-1">次は全員で一斉公開します</p>
-            </div>
-            <PrimaryButton onClick={onReveal} size="lg" className="w-full">
-              🎴 提案を一斉公開する！
-            </PrimaryButton>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ===== 提案同時公開画面 =====
-
-interface ProposalRevealScreenProps {
+  regionId,
+  proposerIds,
+  onToConclusion,
+}: {
   state: GameState;
-  onProceedToConclusion: () => void;
-}
-
-export function ProposalRevealScreen({ state, onProceedToConclusion }: ProposalRevealScreenProps) {
-  const round = getCurrentRound(state);
-  const disc = getCurrentDiscussion(state);
-  if (!round || !disc) return null;
-
-  const region = getRegionById(state, disc.regionId);
-  const [revealed, setRevealed] = useState<Record<number, boolean>>({});
-  const allRevealed = state.players.every(p => revealed[p.id]);
-
-  const handleReveal = (playerId: number) => {
-    setRevealed(prev => ({ ...prev, [playerId]: true }));
-  };
-
-  const handleRevealAll = () => {
-    const all: Record<number, boolean> = {};
-    state.players.forEach(p => { all[p.id] = true; });
-    setRevealed(all);
-  };
+  regionId: string;
+  proposerIds: number[];
+  onToConclusion: () => void;
+}) {
+  const { players, regionalDecisions, playerCount } = state;
+  const decision = regionalDecisions[regionId];
+  const medium = getMediumQuantity(playerCount);
+  const small = getSmallQuantity(playerCount);
 
   return (
-    <div className="min-h-screen bg-[#f5f4f0] flex flex-col pb-6">
-      <div className="bg-white border-b border-stone-200 px-4 py-3">
-        <div className="max-w-lg mx-auto">
-          <p className="text-xs text-stone-500">ラウンド{round.roundNumber} · 提案公開</p>
-          <p className="font-bold text-stone-800">{region?.name}への提案を公開する</p>
-        </div>
-      </div>
+    <div className="animate-fade-in">
+      <div className="card-base p-4 mb-4" style={{ border: '2px solid var(--reduction)' }}>
+        <div className="font-bold mb-3">📋 全員の提案を公開</div>
+        <p className="text-xs mb-3" style={{ color: '#555' }}>
+          みんなの提案が出揃いました。一つずつ確認して、短く話し合いましょう。
+          見るべき3観点：<strong>安心できるか・分け方は納得できるか・お金は納得できるか</strong>
+        </p>
 
-      <div className="flex-1 px-4 py-5 max-w-lg mx-auto w-full">
-        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-5 flex items-center gap-3">
-          <span className="text-2xl">👀</span>
-          <p className="text-sm font-medium text-amber-700">
-            各カードをタップして一枚ずつ公開しましょう。公開後にみんなで話し合ってください。
-          </p>
-        </div>
-
-        {/* 一斉公開ボタン */}
-        {!allRevealed && (
-          <button
-            onClick={handleRevealAll}
-            className="w-full mb-4 border-2 border-indigo-300 text-indigo-600 font-semibold py-2.5 rounded-xl text-sm hover:bg-indigo-50 active:scale-95 transition-all"
-          >
-            全部いっきに公開 →
-          </button>
-        )}
-
-        {/* カード一覧（公開演出） */}
-        <div className="space-y-3 mb-6">
-          {state.players.map(player => {
-            const sel = disc.proposalSelections.find(s => s.playerId === player.id);
-            const card = PROPOSAL_CARDS.find(c => c.id === sel?.proposalCardId);
-            const isRevealed = !!revealed[player.id];
+        <div className="flex flex-col gap-2">
+          {decision?.playerProposals.map(pp => {
+            const player = players.find(p => p.id === pp.playerId);
+            const info = PROCESSING_METHODS[pp.method];
+            const qty = pp.quantity ? getQuantityValue(pp.quantity, playerCount) : null;
 
             return (
-              <div key={player.id}>
-                {!isRevealed ? (
-                  <button
-                    onClick={() => handleReveal(player.id)}
-                    className="w-full bg-indigo-600 text-white rounded-xl py-4 font-semibold text-center hover:bg-indigo-700 active:scale-95 transition-all shadow-sm"
-                  >
-                    🃏 {player.name}の提案を公開する
-                  </button>
-                ) : (
-                  <div className="animate-card-reveal">
-                    <GameCard className="p-4 border-indigo-200 bg-indigo-50">
-                      <div className="flex items-start gap-3">
-                        <div className="w-8 h-8 bg-indigo-100 text-indigo-700 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">
-                          {player.id}
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-xs text-indigo-500 font-semibold">{player.name}</p>
-                          {card ? (
-                            <>
-                              <p className="font-bold text-stone-800 mt-0.5">
-                                {card.method === 'skip' ? '⏸️' : card.soilType === 'low' ? '🟡' : '🔴'} {card.name}
-                              </p>
-                              <p className="text-xs text-stone-500 mt-1 leading-relaxed">{card.description}</p>
-                              {card.method !== 'skip' && (
-                                <div className="flex flex-wrap gap-2 mt-1.5 text-xs">
-                                  {card.lowReuse > 0 && <span className="bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded">再生利用 +{card.lowReuse}</span>}
-                                  {card.lowFinal > 0 && <span className="bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded">最終処分 +{card.lowFinal}</span>}
-                                  {card.highReduction > 0 && <span className="bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded">減容化 +{card.highReduction}</span>}
-                                  {card.highDirectFinal > 0 && <span className="bg-red-100 text-red-700 px-1.5 py-0.5 rounded">直接処分 +{card.highDirectFinal}</span>}
-                                </div>
-                              )}
-                            </>
-                          ) : (
-                            <p className="text-stone-400 text-sm">選択なし</p>
-                          )}
-                        </div>
-                      </div>
-                    </GameCard>
+              <div
+                key={pp.playerId}
+                className="p-3 rounded animate-card-reveal"
+                style={{ background: `${info.color}10`, border: `1.5px solid ${info.color}` }}
+              >
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0" style={{ background: '#2D4A6A' }}>
+                    {pp.playerId}
                   </div>
-                )}
+                  <span className="text-sm font-medium">{player?.name}</span>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    <ProcessingBadge method={pp.method} size="sm" />
+                    {pp.quantity && (
+                      <span className="text-xs px-2 py-0.5 rounded font-medium" style={{ background: 'var(--paper-dark)', color: 'var(--ink)', border: '1px solid var(--line)' }}>
+                        {pp.quantity === 'medium' ? `中(${medium}個)` : `少(${small}個)`}
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
             );
           })}
         </div>
 
-        {/* 話し合い促進 */}
-        {allRevealed && (
-          <div className="animate-fade-in-up space-y-4">
-            <div className="bg-green-50 border border-green-200 rounded-xl p-4">
-              <p className="text-sm font-semibold text-green-700 mb-2">💬 みんなで話し合いましょう</p>
-              <ul className="text-xs text-green-600 space-y-1">
-                <li>・それぞれがなぜその提案を選んだか</li>
-                <li>・住民の価値観と合っているか</li>
-                <li>・この地域で本当に通りそうか</li>
-              </ul>
-            </div>
-            <PrimaryButton onClick={onProceedToConclusion} size="lg" className="w-full">
-              話し合いが終わったら→結論へ
-            </PrimaryButton>
-          </div>
-        )}
+        <button onClick={onToConclusion} className="btn-primary w-full py-2.5 text-sm mt-4">
+          地域の結論を決める →
+        </button>
       </div>
     </div>
   );
 }
 
-// ===== 地域結論入力画面 =====
+// ===== 結論ステップ =====
 
-interface RegionConclusionScreenProps {
-  state: GameState;
-  onSetConclusion: (proposalCardId: string, note: string) => void;
-  onApplyAndNext: () => void;
-}
-
-export function RegionConclusionScreen({
+function ConclusionStep({
   state,
+  regionId,
+  residentId,
   onSetConclusion,
-  onApplyAndNext,
-}: RegionConclusionScreenProps) {
-  const round = getCurrentRound(state);
-  const disc = getCurrentDiscussion(state);
-  if (!round || !disc) return null;
+  onRegionDone,
+  isLastRegion,
+}: {
+  state: GameState;
+  regionId: string;
+  residentId: number | null;
+  onSetConclusion: Phase3ScreenProps['onSetConclusion'];
+  onRegionDone: () => void;
+  isLastRegion: boolean;
+}) {
+  const { players, playerCount, acceptanceConditions, regionalDecisions } = state;
+  const residentPlayer = players.find(p => p.id === residentId);
+  const condition = acceptanceConditions[regionId];
+  const existing = regionalDecisions[regionId];
+  const medium = getMediumQuantity(playerCount);
+  const small = getSmallQuantity(playerCount);
 
-  const region = getRegionById(state, disc.regionId);
-  const profile = getProfileByRegionId(state, disc.regionId);
-  const [selectedId, setSelectedId] = useState<string>(disc.conclusionProposalId ?? '');
-  const [note, setNote] = useState(disc.discussionNote);
+  const [method, setMethod] = useState<ProcessingMethod>(existing?.conclusionMethod ?? 'reuse');
+  const [quantity, setQuantity] = useState<QuantityLevel | null>(existing?.conclusionQuantity ?? 'small');
+  const [satisfaction, setSatisfaction] = useState<Satisfaction>(existing?.satisfaction ?? 'ok');
+  const [note, setNote] = useState(existing?.proposalNote ?? '');
 
-  const selectedCard = PROPOSAL_CARDS.find(c => c.id === selectedId);
-
-  const handleSelect = (id: string) => {
-    setSelectedId(id);
-    onSetConclusion(id, note);
+  // 実行候補量を計算
+  const calcExec = () => {
+    if (method === 'reject' || quantity === null) return 0;
+    const conclusionAmt = getQuantityValue(quantity, playerCount);
+    let limit: number;
+    if (method === 'reuse') limit = condition?.reuseLimit ?? 0;
+    else if (method === 'direct') limit = condition?.directLimit ?? 0;
+    else limit = condition?.reductionLimit ?? 0;
+    return Math.min(conclusionAmt, limit);
   };
+  const execQty = calcExec();
 
-  const handleNoteChange = (val: string) => {
-    setNote(val);
-    if (selectedId) onSetConclusion(selectedId, val);
+  const handleConfirm = () => {
+    onSetConclusion(regionId, method, quantity, satisfaction, note);
+    onRegionDone();
   };
 
   return (
-    <div className="min-h-screen bg-[#f5f4f0] flex flex-col pb-6">
-      <div className="bg-white border-b border-stone-200 px-4 py-3">
-        <div className="max-w-lg mx-auto">
-          <p className="text-xs text-stone-500">ラウンド{round.roundNumber} · 地域結論</p>
-          <p className="font-bold text-stone-800">{region?.name}の結論を決める</p>
-        </div>
-      </div>
+    <div className="animate-fade-in">
+      <div className="card-base p-4 mb-4">
+        <div className="font-bold mb-3">地域の結論案を決める</div>
 
-      <div className="flex-1 px-4 py-5 max-w-lg mx-auto w-full">
-        <ActionGuide text="話し合いをもとに、この地域の結論となる案を1つ選んでください" icon="✅" />
-
-        {/* 各プレイヤーの提案を再表示（小さく） */}
-        <div className="bg-white border border-stone-200 rounded-xl p-4 mb-5">
-          <p className="text-xs font-semibold text-stone-500 mb-2">各プレイヤーの提案（参考）</p>
-          <div className="space-y-1.5">
-            {state.players.map(player => {
-              const sel = disc.proposalSelections.find(s => s.playerId === player.id);
-              const card = PROPOSAL_CARDS.find(c => c.id === sel?.proposalCardId);
+        {/* 処理方法の選択 */}
+        <div className="mb-4">
+          <div className="text-xs font-bold mb-2" style={{ color: 'var(--line)' }}>処理方法</div>
+          <div className="flex flex-wrap gap-2">
+            {(['reuse', 'direct', 'reduction', 'reject'] as const).map(m => {
+              const info = PROCESSING_METHODS[m];
+              const isSelected = method === m;
               return (
-                <div key={player.id} className="flex items-center gap-2 text-xs">
-                  <span className="text-stone-400 w-20 flex-shrink-0">{player.name}</span>
-                  <span className="font-medium text-stone-700">{card?.name ?? '—'}</span>
-                </div>
+                <button
+                  key={m}
+                  onClick={() => {
+                    setMethod(m);
+                    if (m === 'reject') setQuantity(null);
+                    else if (quantity === null) setQuantity('small');
+                  }}
+                  className="px-3 py-2 rounded text-sm border-2 font-medium transition-all"
+                  style={{
+                    background: isSelected ? info.color : info.bgColor,
+                    color: isSelected ? 'white' : info.color,
+                    borderColor: isSelected ? info.color : 'transparent',
+                  }}
+                >
+                  {info.label}
+                </button>
               );
             })}
           </div>
         </div>
 
-        {/* 結論カード選択 */}
-        <div className="space-y-2 mb-5">
-          <p className="text-xs font-semibold text-stone-500">結論として採用する案</p>
-          {PROPOSAL_CARDS.map(card => (
-            <GameCard
-              key={card.id}
-              selected={selectedId === card.id}
-              onClick={() => handleSelect(card.id)}
-              className="p-3"
-            >
-              <div className="flex items-center gap-3">
-                <div className="text-lg flex-shrink-0">
-                  {card.method === 'skip' ? '⏸️' : card.soilType === 'low' ? '🟡' : '🔴'}
-                </div>
-                <div className="flex-1">
-                  <p className="font-semibold text-stone-800 text-sm">{card.name}</p>
-                  {card.method !== 'skip' && (
-                    <div className="flex flex-wrap gap-1.5 mt-1 text-xs text-stone-500">
-                      {card.lowReuse > 0 && <span>再生利用 +{card.lowReuse}</span>}
-                      {card.lowFinal > 0 && <span>最終処分 +{card.lowFinal}</span>}
-                      {card.highReduction > 0 && <span>減容化 +{card.highReduction}</span>}
-                      {card.highDirectFinal > 0 && <span>直接処分 +{card.highDirectFinal}</span>}
-                    </div>
-                  )}
-                </div>
-                {selectedId === card.id && <span className="text-green-500 text-lg flex-shrink-0">✓</span>}
-              </div>
-            </GameCard>
-          ))}
-        </div>
-
-        {/* 住民上限との適合確認 */}
-        {selectedCard && profile && selectedCard.method !== 'skip' && (
-          <div className="bg-white border border-stone-200 rounded-xl p-4 mb-5">
-            <p className="text-xs font-semibold text-stone-500 mb-2">住民の上限との確認</p>
-            <div className="space-y-1 text-xs">
-              {selectedCard.lowReuse > 0 && (
-                <div className={`flex justify-between ${selectedCard.lowReuse > profile.acceptanceLimits.lowReuse ? 'text-red-600' : 'text-green-600'}`}>
-                  <span>再生利用</span>
-                  <span>提案 {selectedCard.lowReuse} / 上限 {profile.acceptanceLimits.lowReuse}</span>
-                </div>
-              )}
-              {selectedCard.highDirectFinal > 0 && profile.acceptanceLimits.highDirectFinal === null && (
-                <div className="text-red-600 font-semibold">
-                  ⚠️ この地域は高濃度直接処分を受け入れられません
-                </div>
-              )}
+        {/* 量の選択 */}
+        {method !== 'reject' && (
+          <div className="mb-4">
+            <div className="text-xs font-bold mb-2" style={{ color: 'var(--line)' }}>受け入れる量</div>
+            <div className="flex gap-2">
+              {(['small', 'medium'] as const).map(q => {
+                const isSelected = quantity === q;
+                const val = getQuantityValue(q, playerCount);
+                return (
+                  <button
+                    key={q}
+                    onClick={() => setQuantity(q)}
+                    className="flex-1 py-2 rounded text-sm border-2 font-medium transition-all"
+                    style={{
+                      background: isSelected ? '#2D4A6A' : 'var(--paper-dark)',
+                      color: isSelected ? 'white' : 'var(--ink)',
+                      borderColor: isSelected ? '#2D4A6A' : 'var(--line)',
+                    }}
+                  >
+                    {q === 'medium' ? `中くらい（${val}個）` : `少なめ（${val}個）`}
+                  </button>
+                );
+              })}
             </div>
           </div>
         )}
 
+        {/* 実行候補量の表示 */}
+        <div className="p-3 rounded mb-4" style={{ background: 'var(--paper-dark)' }}>
+          <div className="text-xs" style={{ color: 'var(--line)' }}>実行候補量（結論案と住民受入条件の小さい方）</div>
+          <div className="text-2xl font-bold" style={{ color: method === 'reject' ? 'var(--line)' : '#2D4A6A' }}>
+            {execQty}個
+          </div>
+          {method !== 'reject' && quantity && (() => {
+            const conclusionAmt = getQuantityValue(quantity, playerCount);
+            let limit: number;
+            if (method === 'reuse') limit = condition?.reuseLimit ?? 0;
+            else if (method === 'direct') limit = condition?.directLimit ?? 0;
+            else limit = condition?.reductionLimit ?? 0;
+            if (conclusionAmt > limit) {
+              return (
+                <div className="text-xs mt-1" style={{ color: 'var(--no)' }}>
+                  ⚠ 結論案{conclusionAmt}個 ＞ 住民条件{limit}個 → {limit}個に調整
+                </div>
+              );
+            }
+            return null;
+          })()}
+        </div>
+
+        {/* 住民役の納得度 */}
+        <div className="mb-4">
+          <div className="text-xs font-bold mb-1" style={{ color: 'var(--line)' }}>
+            住民役（{residentPlayer?.name}）の納得度
+          </div>
+          <p className="text-xs mb-2" style={{ color: '#666' }}>
+            住民として、この結論案についてどう感じますか？
+          </p>
+          <div className="flex gap-2 flex-wrap">
+            {(['ok', 'maybe', 'no'] as const).map(s => {
+              const config = {
+                ok: { symbol: '○', label: '納得できる', color: 'var(--ok)', bg: 'var(--ok-bg)' },
+                maybe: { symbol: '△', label: '悩ましいが受け入れうる', color: 'var(--maybe)', bg: 'var(--maybe-bg)' },
+                no: { symbol: '×', label: '無理がある', color: 'var(--no)', bg: 'var(--no-bg)' },
+              }[s];
+              const isSelected = satisfaction === s;
+
+              return (
+                <button
+                  key={s}
+                  onClick={() => setSatisfaction(s)}
+                  className="flex-1 py-3 rounded border-2 font-bold text-center transition-all"
+                  style={{
+                    background: isSelected ? config.bg : 'white',
+                    color: config.color,
+                    borderColor: isSelected ? config.color : 'var(--line)',
+                    fontSize: '1.1rem',
+                  }}
+                >
+                  <div className="text-2xl">{config.symbol}</div>
+                  <div className="text-xs font-normal">{config.label}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* メモ */}
-        <div className="mb-5">
-          <label className="text-xs font-semibold text-stone-500 block mb-2">議論のメモ（任意）</label>
+        <div className="mb-4">
+          <div className="text-xs font-bold mb-1" style={{ color: 'var(--line)' }}>メモ（任意）</div>
           <textarea
             value={note}
-            onChange={e => handleNoteChange(e.target.value)}
-            placeholder="どんな議論があったか、なぜこの案を選んだかなどを記録できます..."
-            className="w-full bg-white border-2 border-stone-200 rounded-xl p-3 text-sm text-stone-700 placeholder:text-stone-300 outline-none focus:border-indigo-400 resize-none"
-            rows={3}
+            onChange={e => setNote(e.target.value)}
+            placeholder="この地域の議論で出た意見や理由をメモ"
+            className="w-full p-2 rounded text-sm border"
+            rows={2}
+            style={{ border: '1px solid var(--line)', background: 'white' }}
           />
         </div>
 
-        <PrimaryButton
-          onClick={onApplyAndNext}
-          disabled={!selectedId}
-          size="lg"
-          className="w-full"
+        {/* 結論サマリー */}
+        <div className="p-3 rounded mb-4 text-sm" style={{ background: '#E8F5E9', border: '1px solid #4CAF50' }}>
+          <strong>結論案：</strong>
+          <ProcessingBadge method={method} size="sm" />
+          {method !== 'reject' && quantity && (
+            <span className="ml-1">
+              {quantity === 'medium' ? `中くらい(${medium}個)` : `少なめ(${small}個)`}
+            </span>
+          )}
+          <span className="ml-2">→ 実行候補量：<strong>{execQty}個</strong></span>
+        </div>
+
+        <button
+          onClick={handleConfirm}
+          className="btn-primary w-full py-2.5 text-sm"
         >
-          {state.ui.currentDiscussionIndex < (round?.discussions.length ?? 1) - 1
-            ? '次の地域へ →'
-            : 'イベントカードへ →'}
-        </PrimaryButton>
-      </div>
-    </div>
-  );
-}
-
-// ===== イベントカード画面 =====
-
-interface RoundEventScreenProps {
-  state: GameState;
-  onDraw: (event: EventCard) => void;
-  onNext: () => void;
-  drawnEvent: EventCard | null;
-}
-
-export function RoundEventScreen({ state, onDraw, onNext, drawnEvent }: RoundEventScreenProps) {
-  const round = getCurrentRound(state);
-  const [drawn, setDrawn] = useState(false);
-  const currentEvent = drawnEvent ?? round?.eventCard;
-
-  const handleDraw = () => {
-    if (drawn) return;
-    const idx = Math.floor(Math.random() * EVENT_CARDS.length);
-    const event = EVENT_CARDS[idx];
-    setDrawn(true);
-    onDraw(event);
-  };
-
-  return (
-    <div className="min-h-screen bg-[#f5f4f0] flex flex-col pb-6">
-      <div className="bg-white border-b border-stone-200 px-4 py-3 max-w-lg mx-auto w-full">
-        <p className="text-xs text-stone-500">ラウンド{round?.roundNumber} · イベント</p>
-        <p className="font-bold text-stone-800">ラウンドイベント</p>
-      </div>
-
-      <div className="flex-1 flex flex-col items-center justify-center px-4 py-8 max-w-lg mx-auto w-full">
-        {!drawn && !currentEvent ? (
-          <div className="text-center space-y-6 animate-fade-in-up">
-            <div className="text-7xl">🎴</div>
-            <div>
-              <h2 className="text-2xl font-bold text-stone-800">イベントカード</h2>
-              <p className="text-stone-500 mt-2 text-sm">ラウンド終了時に発生するイベントです。<br />カードをめくると状況が変化します。</p>
-            </div>
-            <button
-              onClick={handleDraw}
-              className="bg-indigo-600 text-white font-bold text-lg px-8 py-4 rounded-2xl hover:bg-indigo-700 active:scale-95 transition-all shadow-lg shadow-indigo-200"
-            >
-              カードをめくる 🃏
-            </button>
-          </div>
-        ) : (
-          <div className="w-full space-y-5 animate-card-reveal">
-            {currentEvent && (
-              <div className="bg-white border-2 border-amber-300 rounded-2xl p-6 shadow-lg">
-                <div className="text-5xl text-center mb-4">{currentEvent.emoji}</div>
-                <h2 className="text-xl font-bold text-stone-800 text-center mb-3">{currentEvent.name}</h2>
-                <p className="text-stone-600 text-sm leading-relaxed text-center mb-4">{currentEvent.description}</p>
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
-                  <p className="text-amber-700 font-semibold text-sm">🎯 効果</p>
-                  <p className="text-amber-600 text-sm mt-1">{currentEvent.effect.message}</p>
-                </div>
-              </div>
-            )}
-
-            {/* 土壌残量更新表示 */}
-            <div className="bg-stone-100 rounded-xl p-4 text-center">
-              <p className="text-xs text-stone-500 mb-2">このラウンドの処理後の残量</p>
-              <div className="flex justify-center gap-6">
-                <div>
-                  <span className="text-2xl font-bold text-amber-600">{state.soil.lowRemaining}</span>
-                  <p className="text-xs text-stone-500">🟡 低濃度</p>
-                </div>
-                <div>
-                  <span className="text-2xl font-bold text-orange-600">{state.soil.highRemaining}</span>
-                  <p className="text-xs text-stone-500">🔴 高濃度</p>
-                </div>
-              </div>
-            </div>
-
-            <PrimaryButton onClick={onNext} size="lg" className="w-full">
-              {state.currentRoundIndex < 3 ? `ラウンド${(state.currentRoundIndex ?? 0) + 2}へ →` : '全体最適化フェーズへ →'}
-            </PrimaryButton>
-          </div>
-        )}
+          {isLastRegion ? 'フェーズ4へ進む →' : '次の地域へ進む →'}
+        </button>
       </div>
     </div>
   );

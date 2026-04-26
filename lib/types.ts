@@ -1,28 +1,72 @@
-// ===== 型定義 =====
-// 除去土壌処理ゲーム デジタル試作版
+// ===== 型定義: 一種類版 =====
+// 「家族で考える県外最終処分ゲーム 一種類版」デジタル試作版
 
-export type SoilType = 'low' | 'high';
-export type ProcessingMethod = 'reuse' | 'final_disposal' | 'reduction' | 'direct_final';
+/** 処理方法 */
+export type ProcessingMethod = 'reuse' | 'direct' | 'reduction' | 'reject';
+// reuse=再生利用, direct=直接最終処分, reduction=減容化, reject=受け入れない
+
+/** 量レベル */
+export type QuantityLevel = 'small' | 'medium';
+// small=少なめ, medium=中くらい
+
+/** 住民役の納得度 */
+export type Satisfaction = 'ok' | 'maybe' | 'no';
+// ok=○納得できる, maybe=△悩ましいが受け入れうる, no=×無理がある
+
+/** 全国調整の採否 */
+export type AdjustmentStatus = 'adopted' | 'reduced' | 'withdrawn';
+// adopted=採用, reduced=縮小, withdrawn=見送り
+
+/** 気になる点カテゴリ */
+export type ConcernCategory = 'output' | 'disparity' | 'cost' | 'satisfaction';
+// output=搬出量, disparity=偏り, cost=費用, satisfaction=納得感
+
+/** 価値観カードのカテゴリ */
 export type ValueCategory = 'nature_safety' | 'fairness' | 'cost';
+// nature_safety=自然と安心, fairness=みんなでどう分けるか, cost=お金の考え方
+
+/** 価値観カードの選択肢 */
 export type ValueOption = 'A' | 'B' | 'C';
 
+/** 画面名 */
 export type GameScreen =
   | 'title'
   | 'player_setup'
-  | 'rules'
   | 'region_assignment'
-  | 'value_cards'          // フェーズ1
-  | 'acceptance_limits'    // フェーズ2
-  | 'round_start'
-  | 'proposal_selection'   // フェーズ3: 提案選択
-  | 'proposal_reveal'      // フェーズ3: 同時公開
-  | 'region_conclusion'    // フェーズ3: 地域結論
-  | 'round_event'          // イベントカード
-  | 'global_optimization'  // フェーズ4
-  | 'results'
-  | 'reflection';
+  | 'phase1'        // フェーズ1: 住民の考え方をつくる
+  | 'phase2'        // フェーズ2: 住民側の受入条件を決める
+  | 'phase3'        // フェーズ3: 地域ごとの案を考える
+  | 'phase4'        // フェーズ4: 全国全体で見直す
+  | 'evaluation'    // 評価ボード
+  | 'reflection';   // 振り返り
 
-// ===== カード定義 =====
+// ===== プレイヤー =====
+
+export interface Player {
+  id: number;
+  name: string;
+}
+
+// ===== 地域 =====
+
+export interface Region {
+  id: string;
+  name: string;
+  /** 県外最終処分の認知度 1-5 */
+  recognitionLevel: number;
+  /** 除去土壌への受け止め方 1=慎重〜5=受容的 */
+  acceptanceMood: number;
+  /** 輸送コスト (1個あたり) */
+  transportCost: number;
+  /** 地理条件の説明 */
+  geographicCondition: string;
+  /** 地域補正値 -2〜+2 */
+  regionModifier: number;
+  /** 短い説明 */
+  shortDescription: string;
+}
+
+// ===== 価値観カード =====
 
 export interface ValueCard {
   id: string;
@@ -30,207 +74,144 @@ export interface ValueCard {
   option: ValueOption;
   title: string;
   description: string;
-  /** 受入条件への影響: 小さいほど慎重（係数 0.5〜1.5）*/
-  cautionMultiplier: number;
-  color: string;
+  /** ゲーム上の傾向 */
+  gameEffect: string;
 }
 
-export interface ProposalCard {
-  id: string;
-  name: string;
-  description: string;
-  /** 提案する土壌種別 */
-  soilType: SoilType | null;
-  method: ProcessingMethod | 'skip';
-  /** 低濃度・再生利用 */
-  lowReuse: number;
-  /** 低濃度・最終処分 */
-  lowFinal: number;
-  /** 高濃度・減容化 */
-  highReduction: number;
-  /** 高濃度・直接最終処分 */
-  highDirectFinal: number;
+export interface ValueCardSelection {
+  nature_safety: ValueCard | null;
+  fairness: ValueCard | null;
+  cost: ValueCard | null;
 }
 
-export interface EventCard {
-  id: string;
-  name: string;
-  description: string;
-  emoji: string;
-  effect: EventEffect;
-}
+// ===== フェーズ2: 受入条件 =====
 
-export interface EventEffect {
-  type: 'receptivity' | 'transport_cost' | 'round_limit' | 'awareness' | 'global';
-  /** 対象地域ID（null = 全地域） */
-  targetRegionId: string | null;
-  delta: number;
-  message: string;
-}
-
-// ===== 地域定義 =====
-
-export interface Region {
-  id: string;
-  name: string;
-  prefecture: string;
-  /** 認知度 1-5 */
-  awareness: number;
-  /** 受容度 1-5（イベントで変化する） */
-  receptivity: number;
-  /** 輸送コスト（1単位あたり） */
-  transportCost: number;
-  /** 地理リスク 1-5 */
-  geographicRisk: number;
-  /** 1ラウンドあたりの最大受入量（全種類合計） */
-  roundLimit: number;
-  /** 均等分担からの地域補正（倍率） */
-  areaCorrection: number;
-  description: string;
-}
-
-// ===== 住民プロファイル =====
-
-export interface ResidentProfile {
+export interface AcceptanceCondition {
   regionId: string;
+  /** 再生利用なら何個まで */
+  reuseLimit: number;
+  /** 直接最終処分なら何個まで */
+  directLimit: number;
+  /** 減容化なら何個まで */
+  reductionLimit: number;
+  /** 特に不安が強い処理方法 */
+  anxiousMethod: ProcessingMethod | 'none';
+}
+
+// ===== フェーズ3: 提案・結論 =====
+
+export interface PlayerProposal {
   playerId: number;
-  valueCards: {
-    nature_safety: ValueCard | null;
-    fairness: ValueCard | null;
-    cost: ValueCard | null;
+  method: ProcessingMethod;
+  /** rejectの場合null */
+  quantity: QuantityLevel | null;
+}
+
+export interface RegionalDecision {
+  regionId: string;
+  /** 提案役（非住民プレイヤー）が出した提案 */
+  playerProposals: PlayerProposal[];
+  /** 地域としての結論案（方法） */
+  conclusionMethod: ProcessingMethod | null;
+  /** 地域としての結論案（量） */
+  conclusionQuantity: QuantityLevel | null;
+  /** 実行候補量 = min(結論案の量, 住民側の受入条件) */
+  executionQuantity: number;
+  /** 住民役の納得度 */
+  satisfaction: Satisfaction | null;
+  /** メモ */
+  proposalNote: string;
+}
+
+// ===== フェーズ4: 全国調整 =====
+
+export interface NationalAdjustment {
+  regionId: string;
+  status: AdjustmentStatus;
+  /** 縮小の場合の実行量 */
+  adjustedQuantity: number | null;
+}
+
+// ===== 評価 =====
+
+export interface EvaluationResult {
+  /** 最低条件 */
+  minConditions: {
+    outputAtLeast12: boolean;
+    noNegativeSatisfaction: boolean;
+    halfRegionsAccepted: boolean;
+    canExplainReason: boolean;
   };
-  /** フェーズ2で設定する受入上限（ゲーム全体を通じて） */
-  acceptanceLimits: AcceptanceLimits;
-  /** 住民が設定した上限への納得感（計算値 0-100） */
+  allMinConditionsMet: boolean;
+
+  /** 4評価軸（各0〜5点）*/
+  outputScore: number;
   satisfactionScore: number;
-}
+  distributionScore: number;
+  costScore: number;
+  totalScore: number;
 
-export interface AcceptanceLimits {
-  lowReuse: number;
-  lowFinal: number;
-  highReduction: number;
-  /** null = 受け入れ不可 */
-  highDirectFinal: number | null;
-}
+  /** 結果ランク */
+  rank: 'great_success' | 'success' | 'progress' | 'needs_adjustment' | 'condition_failed';
 
-// ===== ラウンド・議論 =====
-
-export interface ProposalSelection {
-  playerId: number;
-  proposalCardId: string;
-}
-
-export interface RegionDiscussion {
-  regionId: string;
-  /** 各プレイヤーが選んだ提案カード */
-  proposalSelections: ProposalSelection[];
-  revealed: boolean;
-  /** 議論後に決まった結論提案カードID */
-  conclusionProposalId: string | null;
-  discussionNote: string;
-  /** 実際に実行された量 */
-  execution: ExecutionResult | null;
-}
-
-export interface ExecutionResult {
-  regionId: string;
-  roundNumber: number;
-  lowReuse: number;
-  lowFinal: number;
-  highReduction: number;
-  highDirectFinal: number;
-  transportCost: number;
-  processingCost: number;
-  totalCost: number;
-}
-
-export interface RoundState {
-  roundNumber: number;
-  /** このラウンドで議論する2地域のID */
-  targetRegionIds: string[];
-  discussions: RegionDiscussion[];
-  eventCard: EventCard | null;
-  completed: boolean;
+  /** 計算に使った数値 */
+  stats: {
+    totalOutput: number;
+    soilRemaining: number;
+    totalCost: number;
+    averageCost: number;
+    adoptedRegionCount: number;
+    adoptedRegionIds: string[];
+    negativeCount: number;
+    maybeCount: number;
+    maxOutput: number;
+    minOutput: number;
+  };
 }
 
 // ===== ゲーム全体状態 =====
-
-export interface Player {
-  id: number;
-  name: string;
-}
-
-export interface SoilInventory {
-  lowRemaining: number;
-  highRemaining: number;
-  readonly lowInitial: number;
-  readonly highInitial: number;
-}
-
-export interface GlobalOptimizationEntry {
-  regionId: string;
-  /** 地域結論をそのまま採用するか、調整するか */
-  adopted: boolean;
-  adjustedExecution: ExecutionResult | null;
-  note: string;
-}
 
 export interface GameState {
   screen: GameScreen;
   playerCount: number;
   players: Player[];
 
-  // 地域とプロファイル
+  /** 使用地域（playerCount個） */
   regions: Region[];
-  /** playerId → regionId のマッピング */
+  /** playerId → regionId */
   playerRegionMap: Record<number, string>;
-  residentProfiles: Record<string, ResidentProfile>; // regionId → profile
 
-  // ラウンド進行
-  rounds: RoundState[];
-  currentRoundIndex: number;
+  /** フェーズ1: 価値観カード選択 (regionId → selection) */
+  valueCards: Record<string, ValueCardSelection>;
 
-  // 全体最適化フェーズ
-  globalOptimizations: GlobalOptimizationEntry[];
+  /** フェーズ2: 受入条件 (regionId → condition) */
+  acceptanceConditions: Record<string, AcceptanceCondition>;
 
-  // 土壌在庫
-  soil: SoilInventory;
+  /** フェーズ3: 地域ごとの議論結果 (regionId → decision) */
+  regionalDecisions: Record<string, RegionalDecision>;
+  /** フェーズ3: 現在議論中の地域インデックス */
+  currentRegionIndex: number;
 
-  // UI進行状態
-  ui: UIState;
-}
+  /** フェーズ4: 全国調整 */
+  nationalAdjustments: NationalAdjustment[];
+  /** フェーズ4: 気になる点投票 */
+  concernVotes: { playerId: number; concern: ConcernCategory }[];
+  /** フェーズ4: 計画の理由文 */
+  reasonText: string;
 
-export interface UIState {
-  /** 現在フォーカス中のプレイヤーID（価値観選択・受入設定時） */
-  currentPlayerId: number;
-  /** 提案選択フェーズ: 何人目まで選択済みか */
-  proposalSelectionsDone: number;
-  /** 現在の地域議論インデックス（0 or 1） */
-  currentDiscussionIndex: number;
-  /** 提案公開済みか */
-  proposalsRevealed: boolean;
-}
+  /** 評価結果 */
+  evaluationResult: EvaluationResult | null;
 
-// ===== 計算結果 =====
+  /** 福島ストック（初期24個）*/
+  soilStock: number;
 
-export interface GameSummary {
-  totalLowProcessed: number;
-  totalHighProcessed: number;
-  lowRemaining: number;
-  highRemaining: number;
-  totalCost: number;
-  regionResults: RegionResult[];
-  /** 地域間の負担偏り（最大-最小） */
-  disparity: number;
-  /** 納得感とのズレが大きい地域 */
-  dissatisfiedRegions: string[];
-}
-
-export interface RegionResult {
-  regionId: string;
-  totalLow: number;
-  totalHigh: number;
-  totalCost: number;
-  /** 住民の受入上限との乖離 */
-  satisfactionGap: number;
+  /** UI進行状態 */
+  ui: {
+    /** 現在操作中のプレイヤーID */
+    currentPlayerId: number;
+    /** フェーズ3サブステップ */
+    phase3Step: 'proposals' | 'reveal' | 'conclusion';
+    /** フェーズ3: 何人目まで提案完了か */
+    proposalsDone: number;
+  };
 }

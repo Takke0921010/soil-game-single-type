@@ -1,178 +1,171 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import type { GameState, ValueCard, ValueCategory } from '@/lib/types';
-import { VALUE_CARDS, VALUE_CATEGORY_INFO } from '@/lib/data';
-import { GameCard, PhaseHeader, ActionGuide, PrimaryButton } from '@/components/ui/GameCard';
+import { VALUE_CARDS } from '@/lib/data';
 
-interface Phase1ValueCardsProps {
+const CATEGORY_LABELS: Record<ValueCategory, string> = {
+  nature_safety: '自然と安心',
+  fairness: 'みんなでどう分けるか',
+  cost: 'お金の考え方',
+};
+
+const CATEGORY_DESCRIPTIONS: Record<ValueCategory, string> = {
+  nature_safety: '安全・安心に対してどう考えるか',
+  fairness: '負担の分け方についてどう考えるか',
+  cost: '費用についてどう考えるか',
+};
+
+const CATEGORY_COLORS: Record<ValueCategory, string> = {
+  nature_safety: '#2E8B57',
+  fairness: '#2C6CA3',
+  cost: '#C06B2D',
+};
+
+interface Phase1ScreenProps {
   state: GameState;
   onSelectCard: (playerId: number, card: ValueCard) => void;
-  onComplete: () => void;
-  isComplete: (playerId: number) => boolean;
+  onNext: () => void;
+  isComplete: boolean;
 }
 
-export function Phase1ValueCards({
-  state,
-  onSelectCard,
-  onComplete,
-  isComplete,
-}: Phase1ValueCardsProps) {
-  const currentPlayerId = state.ui.currentPlayerId;
-  const currentPlayer = state.players.find(p => p.id === currentPlayerId);
-  const regionId = state.playerRegionMap[currentPlayerId];
-  const region = state.regions.find(r => r.id === regionId);
-  const profile = state.residentProfiles[regionId];
+export function Phase1Screen({ state, onSelectCard, onNext, isComplete }: Phase1ScreenProps) {
+  const { ui, playerRegionMap, regions, valueCards, players } = state;
+  const currentPlayer = players.find(p => p.id === ui.currentPlayerId);
+  const regionId = playerRegionMap[ui.currentPlayerId];
+  const region = regions.find(r => r.id === regionId);
+  const selectedCards = valueCards[regionId] ?? { nature_safety: null, fairness: null, cost: null };
 
   const categories: ValueCategory[] = ['nature_safety', 'fairness', 'cost'];
-  const [activeCategory, setActiveCategory] = useState<ValueCategory>('nature_safety');
-
-  const getSelectedCard = (cat: ValueCategory) => profile?.valueCards[cat] ?? null;
-
-  const cardsForCategory = VALUE_CARDS.filter(c => c.category === activeCategory);
-  const catInfo = VALUE_CATEGORY_INFO[activeCategory];
-
-  const allSelected = categories.every(cat => getSelectedCard(cat) !== null);
-
-  // 全プレイヤーが選択済みかチェック
-  const allPlayersComplete = state.players.every(p => isComplete(p.id));
 
   return (
-    <div className="min-h-screen bg-[#f5f4f0] flex flex-col pb-6">
-      {/* プレイヤー切り替えヘッダー */}
-      <div className="bg-white border-b border-stone-200 px-4 py-3">
-        <div className="flex items-center justify-between max-w-lg mx-auto">
-          <div>
-            <p className="text-xs text-stone-500">フェーズ1 · 価値観カード選択</p>
-            <p className="font-bold text-stone-800">
-              {currentPlayer?.name}
-              <span className="font-normal text-stone-500 text-sm ml-2">({region?.name})</span>
-            </p>
+    <div className="min-h-screen p-4 pb-24" style={{ background: 'var(--paper)' }}>
+      <div className="max-w-2xl mx-auto">
+        {/* ヘッダー */}
+        <div className="mb-4 animate-fade-in">
+          <div className="flex items-center gap-2 mb-1">
+            <div
+              className="px-2 py-0.5 rounded text-xs font-bold tracking-wider"
+              style={{ background: 'var(--paper-dark)', color: 'var(--line)' }}
+            >
+              フェーズ1
+            </div>
+            <span className="text-sm" style={{ color: 'var(--line)' }}>住民の考え方をつくる</span>
           </div>
-          {/* 進行状況ドット */}
-          <div className="flex gap-1">
-            {state.players.map(p => (
+          <h2 className="text-xl font-bold">
+            <span style={{ color: '#2D4A6A' }}>{currentPlayer?.name}</span> さんの番
+          </h2>
+          <p className="text-sm mt-1" style={{ color: '#555' }}>
+            担当地域：<strong>{region?.name}</strong>
+          </p>
+          <p className="text-xs mt-1 p-2 rounded" style={{ background: 'var(--paper-dark)', color: '#666' }}>
+            「自分自身の意見」ではなく、<strong>「{region?.name}の住民として考えたら」</strong>どれが当てはまるかを選んでください。
+          </p>
+        </div>
+
+        {/* 各カテゴリのカード選択 */}
+        {categories.map(cat => {
+          const cards = VALUE_CARDS.filter(c => c.category === cat);
+          const selected = selectedCards[cat];
+          const color = CATEGORY_COLORS[cat];
+
+          return (
+            <div key={cat} className="mb-4">
               <div
-                key={p.id}
-                className={[
-                  'w-2.5 h-2.5 rounded-full',
-                  isComplete(p.id) ? 'bg-green-500' : p.id === currentPlayerId ? 'bg-indigo-500' : 'bg-stone-200',
-                ].join(' ')}
-                title={p.name}
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-
-      <div className="flex-1 px-4 py-6 max-w-lg mx-auto w-full">
-        {/* 端末を渡す指示 */}
-        <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-4 py-3 mb-5 flex items-center gap-3">
-          <span className="text-2xl">📱</span>
-          <div>
-            <p className="text-sm font-semibold text-indigo-700">{currentPlayer?.name}さんへ端末を渡してください</p>
-            <p className="text-xs text-indigo-600">担当地域：{region?.name}（{region?.prefecture}）</p>
-          </div>
-        </div>
-
-        {/* カテゴリタブ */}
-        <div className="flex gap-2 mb-5 overflow-x-auto pb-1">
-          {categories.map(cat => {
-            const info = VALUE_CATEGORY_INFO[cat];
-            const selected = getSelectedCard(cat);
-            return (
-              <button
-                key={cat}
-                onClick={() => setActiveCategory(cat)}
-                className={[
-                  'flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-all flex-shrink-0',
-                  activeCategory === cat
-                    ? `${info.bgColor} ${info.textColor} border-2 ${info.borderColor}`
-                    : 'bg-white border-2 border-stone-200 text-stone-600',
-                ].join(' ')}
+                className="flex items-center gap-2 mb-2 p-2 rounded"
+                style={{ background: `${color}18`, borderLeft: `3px solid ${color}` }}
               >
-                <span>{info.emoji}</span>
-                <span>{info.label}</span>
-                {selected && <span className="text-green-500">✓</span>}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* カテゴリ説明 */}
-        <div className={`${catInfo.bgColor} border ${catInfo.borderColor} rounded-xl p-3 mb-5`}>
-          <p className={`text-xs font-semibold ${catInfo.textColor}`}>{catInfo.emoji} {catInfo.label}</p>
-          <p className="text-xs text-stone-600 mt-1">{catInfo.description}</p>
-        </div>
-
-        {/* 価値観カード一覧 */}
-        <div className="space-y-3 mb-6">
-          {cardsForCategory.map((card, idx) => {
-            const isSelected = getSelectedCard(activeCategory)?.id === card.id;
-            return (
-              <div key={card.id} style={{ animationDelay: `${idx * 0.08}s` }} className="animate-fade-in-up">
-                <GameCard
-                  selected={isSelected}
-                  onClick={() => onSelectCard(currentPlayerId, card)}
-                  className="p-4"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className={[
-                      'w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0',
-                      isSelected ? 'bg-indigo-600 text-white' : `${catInfo.bgColor} ${catInfo.textColor}`,
-                    ].join(' ')}>
-                      {card.option}
-                    </div>
-                    <div className="flex-1">
-                      <p className="font-semibold text-stone-800 mb-1">{card.title}</p>
-                      <p className="text-sm text-stone-500 leading-relaxed">{card.description}</p>
-                    </div>
-                    {isSelected && (
-                      <div className="text-green-500 flex-shrink-0 text-lg">✓</div>
-                    )}
-                  </div>
-                </GameCard>
+                <span className="font-bold text-sm" style={{ color }}>
+                  {CATEGORY_LABELS[cat]}
+                </span>
+                <span className="text-xs" style={{ color: 'var(--line)' }}>
+                  — {CATEGORY_DESCRIPTIONS[cat]}
+                </span>
+                {selected && (
+                  <span
+                    className="ml-auto text-xs px-2 py-0.5 rounded font-bold"
+                    style={{ background: color, color: 'white' }}
+                  >
+                    選択済 {selected.option}
+                  </span>
+                )}
               </div>
-            );
-          })}
-        </div>
 
-        {/* 選択済み確認 */}
-        <div className="bg-white border border-stone-200 rounded-xl p-4 mb-6">
-          <p className="text-xs font-semibold text-stone-500 mb-3">選択中の価値観</p>
-          <div className="space-y-2">
-            {categories.map(cat => {
-              const selected = getSelectedCard(cat);
-              const info = VALUE_CATEGORY_INFO[cat];
-              return (
-                <div key={cat} className="flex items-center gap-2 text-sm">
-                  <span>{info.emoji}</span>
-                  <span className="text-stone-500 text-xs w-24 flex-shrink-0">{info.label}</span>
-                  {selected ? (
-                    <span className="font-medium text-stone-800">{selected.title}</span>
-                  ) : (
-                    <span className="text-stone-300 italic text-xs">まだ選んでいません</span>
-                  )}
+              <div className="flex flex-col gap-2">
+                {cards.map(card => {
+                  const isSelected = selected?.id === card.id;
+                  return (
+                    <button
+                      key={card.id}
+                      onClick={() => onSelectCard(ui.currentPlayerId, card)}
+                      className="selectable-card card-base p-3 text-left w-full"
+                      style={{
+                        borderColor: isSelected ? color : 'var(--line)',
+                        background: isSelected ? `${color}10` : 'white',
+                        boxShadow: isSelected ? `0 0 0 2px ${color}40` : 'none',
+                      }}
+                    >
+                      <div className="flex items-start gap-2">
+                        <div
+                          className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
+                          style={{
+                            background: isSelected ? color : 'var(--paper-dark)',
+                            color: isSelected ? 'white' : 'var(--line)',
+                          }}
+                        >
+                          {card.option}
+                        </div>
+                        <div className="flex-1">
+                          <div className="font-bold text-sm">{card.title}</div>
+                          <p className="text-xs mt-0.5" style={{ color: '#666' }}>{card.description}</p>
+                          <div
+                            className="mt-1 text-xs px-2 py-0.5 rounded inline-block"
+                            style={{ background: `${color}18`, color }}
+                          >
+                            傾向：{card.gameEffect}
+                          </div>
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })}
+
+        {/* 選択状況と進行ボタン */}
+        <div className="fixed bottom-0 left-0 right-0 p-4 border-t" style={{ background: 'var(--paper)', borderColor: 'var(--line)' }}>
+          <div className="max-w-2xl mx-auto">
+            <div className="flex items-center gap-2 mb-2">
+              {categories.map(cat => (
+                <div key={cat} className="flex items-center gap-1 text-xs">
+                  <div
+                    className="w-4 h-4 rounded-full flex items-center justify-center"
+                    style={{
+                      background: selectedCards[cat] ? CATEGORY_COLORS[cat] : 'var(--paper-dark)',
+                      border: `1px solid ${selectedCards[cat] ? CATEGORY_COLORS[cat] : 'var(--line)'}`,
+                    }}
+                  >
+                    {selectedCards[cat] && <span className="text-white text-xs">✓</span>}
+                  </div>
+                  <span style={{ color: 'var(--line)' }}>{CATEGORY_LABELS[cat]}</span>
                 </div>
-              );
-            })}
+              ))}
+            </div>
+            <button
+              onClick={onNext}
+              disabled={!isComplete}
+              className="btn-primary w-full py-2.5 text-sm"
+            >
+              {isComplete
+                ? (players.findIndex(p => p.id === ui.currentPlayerId) < players.length - 1
+                    ? '次のプレイヤーへ →'
+                    : 'フェーズ2へ進む →')
+                : '3枚すべて選んでください'}
+            </button>
           </div>
         </div>
-
-        {/* 次のプレイヤーへ or 完了 */}
-        {allSelected && (
-          <div className="animate-fade-in-up">
-            {allPlayersComplete ? (
-              <PrimaryButton onClick={onComplete} size="lg" className="w-full">
-                全員完了！フェーズ2へ →
-              </PrimaryButton>
-            ) : (
-              <PrimaryButton onClick={onComplete} size="lg" className="w-full">
-                決定！次のプレイヤーへ →
-              </PrimaryButton>
-            )}
-          </div>
-        )}
       </div>
     </div>
   );

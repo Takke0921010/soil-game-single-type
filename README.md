@@ -1,36 +1,101 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# 家族で考える県外最終処分ゲーム 一種類版
 
-## Getting Started
+デジタル試作版 Ver. 0.2 — アナログ版制作前の体験検証用
 
-First, run the development server:
+---
+
+## 起動方法
 
 ```bash
+cd soil-game
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+ブラウザで http://localhost:3000 を開く。
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+---
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## 何が実装されているか
 
-## Learn More
+### 全4フェーズが一通り体験できる
 
-To learn more about Next.js, take a look at the following resources:
+- **フェーズ1: 住民の考え方をつくる**
+  - 3カテゴリ（自然と安心 / 分け方 / 費用）から各1枚、価値観カードを選択
+  - 選択はプレイヤー順に1人ずつ（他の人は見ない）
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- **フェーズ2: 住民側の受入条件を決める**
+  - 再生利用・直接最終処分・減容化の受入上限をスライダーで設定
+  - 特に不安が強い処理方法を指定
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- **フェーズ3: 地域ごとの案を考える**
+  - 全地域を順番に処理（提案 → 公開 → 結論）
+  - 提案役（住民役以外）が順番に案を選択（秘密）→ 同時公開
+  - 地域の結論案（方法・量）と住民役の納得度（○△×）を設定
+  - 実行候補量 = 結論案と住民受入条件の小さい方を自動計算
 
-## Deploy on Vercel
+- **フェーズ4: 全国全体で見直す**
+  - 全地域案の横並び表示・統計サマリー
+  - 気になる点投票（搬出量/偏り/費用/納得感）
+  - 各地域を採用・縮小・見送りに設定
+  - 縮小時は量をスライダーで調整
+  - 計画の理由を一文で入力
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **評価ボード**
+  - 最低条件4項目のチェック（12個以上・×なし・半数以上・理由説明）
+  - 4評価軸（搬出量・納得感・分担・費用）各0〜5点、20点満点
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- **振り返り画面**
+  - 最終計画概要・各地域の採用状況
+  - 振り返りの問い5問
+
+### 自動計算
+- 人数に応じた「中くらい」「少なめ」の量
+- 実行候補量（結論案 vs 住民条件の min）
+- 各地域の費用（輸送コスト + 処理費）× 量
+- 全国合計搬出量・残土量・総費用・平均費用（切り上げ）
+- 評価スコア（全4軸 + 最低条件）
+- localStorageによる自動保存・再開
+
+---
+
+## 何が未実装か
+
+1. **「同時公開」の厳密な再現** — デジタルでは「完全に秘密にして同時公開」の実装が複雑なため、提案役を1人ずつ順番に入力する方式にしている。アナログ版では物理カードで同時公開する。
+
+2. **任意ルール：受入上限の予想ボーナス** — ゲーム性を高めるサブ得点ルールは未実装。
+
+3. **イベントカード** — 一種類版の簡易ルールには含まれないため未実装。
+
+4. **地域データの本番化** — 現在は試作用仮データ（6地域）。実際の地理・政治条件を反映したデータへの置換が必要。
+
+5. **フェーズ3の役割ガイド（住民スタンド）** — 住民役/提案役の切り替えはUI上のラベルのみ。アナログ版では物理的な役割マーカーが必要。
+
+6. **「1回の見直しは2地域まで」制限** — フェーズ4の調整制限は未実装。
+
+7. **印刷・PDF出力** — プレイヤーサマリーカードや評価ボードの印刷機能は未実装。
+
+---
+
+## 今後アナログ版に戻すときの確認ポイント
+
+### ゲームバランス
+- [ ] 量の目安（中くらい・少なめ）は実際にプレイしたときに適切か？
+- [ ] 3人と6人で難易度差は大きすぎないか？
+- [ ] 住民の受入条件設定は手動で行う場合に直感的か？
+
+### 物理コンポーネント
+- [ ] 地域マット（A5横）のレイアウトは情報が収まるか？
+- [ ] 評価ボード（B4横）の視認性は十分か？
+- [ ] 納得度マーカー（○△×）のサイズ・色は区別しやすいか？
+- [ ] 気になる点チップ（各プレイヤー1個）の使い勝手は？
+
+### ルールの重さ
+- [ ] フェーズ1〜2は10分以内で進められるか？
+- [ ] フェーズ3の1地域あたりの議論は3分以内に収まるか？
+- [ ] フェーズ4の全国調整は10分以内に決まるか？
+
+### 認知負荷
+- [ ] 「少なめ・中くらい」の個数を毎回確認せずに覚えられるか？
+- [ ] 実行候補量（結論案と住民条件の min）は手計算で混乱しないか？
+- [ ] 費用計算（総費用÷搬出量=平均費用・切り上げ）は早見表で対応できるか？

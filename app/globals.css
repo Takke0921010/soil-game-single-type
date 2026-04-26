@@ -1,38 +1,58 @@
 @import "tailwindcss";
 
+/* ===== Civic Workshop Design System ===== */
+/* 「家族で考える県外最終処分ゲーム 一種類版」 */
+
 :root {
-  --background: #f5f4f0;
-  --foreground: #1a1a2e;
+  /* ベースカラー */
+  --paper: #F6F2EA;
+  --paper-dark: #ECE7DD;
+  --ink: #222222;
+  --line: #B8B1A6;
+
+  /* 処理方法カラー */
+  --reuse: #3C7A57;
+  --reuse-bg: #E8F2EC;
+  --direct: #2D2D2D;
+  --direct-bg: #EBEBEB;
+  --reduction: #C79A2B;
+  --reduction-bg: #FBF3E0;
+  --reject: #8B8B8B;
+  --reject-bg: #F0F0F0;
+
+  /* 納得度カラー */
+  --ok: #2C6CA3;
+  --ok-bg: #E3EEF8;
+  --maybe: #C79A2B;
+  --maybe-bg: #FBF3E0;
+  --no: #B13A32;
+  --no-bg: #FAE8E7;
+
+  /* 評価軸カラー */
+  --eval-output: #2E8B57;
+  --eval-satisfaction: #2C6CA3;
+  --eval-distribution: #C06B2D;
+  --eval-cost: #6D6D6D;
+  --eval-total: #2B2B2B;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "BIZ UDPGothic", "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Hiragino Sans", sans-serif;
   -webkit-font-smoothing: antialiased;
+  line-height: 1.6;
 }
 
-/* カードのアニメーション */
-@keyframes cardReveal {
-  from {
-    opacity: 0;
-    transform: scale(0.85) rotateY(60deg);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) rotateY(0deg);
-  }
+html {
+  scroll-behavior: smooth;
 }
+
+/* ===== アニメーション ===== */
 
 @keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(16px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes fadeIn {
@@ -40,19 +60,175 @@ body {
   to { opacity: 1; }
 }
 
-.animate-card-reveal {
-  animation: cardReveal 0.45s ease-out forwards;
+@keyframes cardReveal {
+  from { opacity: 0; transform: scale(0.92); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes slideInRight {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
 .animate-fade-in-up {
-  animation: fadeInUp 0.35s ease-out forwards;
+  animation: fadeInUp 0.3s ease-out forwards;
 }
-
 .animate-fade-in {
-  animation: fadeIn 0.3s ease-out forwards;
+  animation: fadeIn 0.25s ease-out forwards;
+}
+.animate-card-reveal {
+  animation: cardReveal 0.35s ease-out forwards;
+}
+.animate-slide-in-right {
+  animation: slideInRight 0.3s ease-out forwards;
 }
 
-/* スクロールを滑らかに */
-html {
-  scroll-behavior: smooth;
+/* ===== 共通コンポーネントスタイル ===== */
+
+/* フェーズバー */
+.phase-bar {
+  background: var(--paper-dark);
+  border-bottom: 1px solid var(--line);
+}
+
+/* カードベース */
+.card-base {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.card-base-paper {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+/* 地域マット */
+.region-mat {
+  background: white;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+}
+
+.region-mat-active {
+  border-color: var(--eval-satisfaction);
+  box-shadow: 0 0 0 3px rgba(44, 108, 163, 0.18);
+}
+
+/* 処理方法バッジ */
+.method-badge-reuse {
+  background: var(--reuse-bg);
+  color: var(--reuse);
+  border: 1.5px solid var(--reuse);
+}
+.method-badge-direct {
+  background: var(--direct-bg);
+  color: var(--direct);
+  border: 1.5px solid #999;
+}
+.method-badge-reduction {
+  background: var(--reduction-bg);
+  color: var(--reduction);
+  border: 1.5px solid var(--reduction);
+}
+.method-badge-reject {
+  background: var(--reject-bg);
+  color: var(--reject);
+  border: 1.5px solid var(--reject);
+}
+
+/* 納得度バッジ */
+.satisfaction-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+  border: 2px solid var(--ok);
+}
+.satisfaction-maybe {
+  background: var(--maybe-bg);
+  color: var(--maybe);
+  border: 2px solid var(--maybe);
+}
+.satisfaction-no {
+  background: var(--no-bg);
+  color: var(--no);
+  border: 2px solid var(--no);
+}
+
+/* 調整ステータス */
+.status-adopted {
+  background: #E8F5E9;
+  color: #2E7D32;
+  border: 1.5px solid #4CAF50;
+}
+.status-reduced {
+  background: #FFF3E0;
+  color: #E65100;
+  border: 1.5px solid #FF9800;
+}
+.status-withdrawn {
+  background: #F5F5F5;
+  color: #9E9E9E;
+  border: 1.5px solid #BDBDBD;
+}
+
+/* 最低条件チェック */
+.min-condition-met {
+  background: #E8F5E9;
+  border-color: #4CAF50;
+}
+.min-condition-unmet {
+  background: #FAFAFA;
+  border-color: var(--line);
+}
+
+/* スコアトラック */
+.score-track {
+  height: 8px;
+  background: var(--paper-dark);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+/* ボタン */
+.btn-primary {
+  background: #2D4A6A;
+  color: white;
+  border-radius: 6px;
+  font-weight: 600;
+  transition: background 0.15s;
+}
+.btn-primary:hover {
+  background: #1d3452;
+}
+.btn-primary:disabled {
+  background: #B8B1A6;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  background: var(--paper-dark);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  transition: background 0.15s;
+}
+.btn-secondary:hover {
+  background: #E0D9CE;
+}
+
+/* 選択可能カード */
+.selectable-card {
+  cursor: pointer;
+  transition: border-color 0.15s, box-shadow 0.15s;
+  border: 2px solid transparent;
+}
+.selectable-card:hover {
+  border-color: #2C6CA3;
+  box-shadow: 0 0 0 2px rgba(44, 108, 163, 0.15);
+}
+.selectable-card.selected {
+  border-color: #2C6CA3;
+  box-shadow: 0 0 0 2px rgba(44, 108, 163, 0.2);
+  background: var(--ok-bg);
 }

@@ -1,275 +1,278 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import type { GameState, AcceptanceLimits } from '@/lib/types';
-import { GAME_CONSTANTS, VALUE_CATEGORY_INFO } from '@/lib/data';
-import { calcRecommendedLimits, calcEqualShareHint } from '@/lib/gameLogic';
-import { GameCard, PhaseHeader, PrimaryButton, InfoBox } from '@/components/ui/GameCard';
+import type { GameState, AcceptanceCondition, ProcessingMethod } from '@/lib/types';
+import { getMediumQuantity, getSmallQuantity, PROCESSING_METHODS } from '@/lib/data';
+import { ProcessingBadge } from '@/components/ui/GameCard';
 
-interface Phase2AcceptanceLimitsProps {
+interface Phase2ScreenProps {
   state: GameState;
-  onSetLimits: (playerId: number, limits: AcceptanceLimits) => void;
-  onComplete: () => void;
+  onSetCondition: (cond: AcceptanceCondition) => void;
+  onNext: () => void;
 }
 
-type LimitKey = 'lowReuse' | 'lowFinal' | 'highReduction' | 'highDirectFinal';
+export function Phase2Screen({ state, onSetCondition, onNext }: Phase2ScreenProps) {
+  const { ui, playerRegionMap, regions, valueCards, players, playerCount } = state;
+  const currentPlayer = players.find(p => p.id === ui.currentPlayerId);
+  const regionId = playerRegionMap[ui.currentPlayerId];
+  const region = regions.find(r => r.id === regionId);
+  const selected = valueCards[regionId];
+  const existing = state.acceptanceConditions[regionId];
 
-const LIMIT_INFO: Record<LimitKey, { label: string; emoji: string; description: string; soilType: 'low' | 'high'; maxSuggested: number }> = {
-  lowReuse: {
-    label: '低濃度・再生利用',
-    emoji: '🟡♻️',
-    description: '道路盛土・農地などへの再生利用として受け入れる最大量（ゲーム全体）',
-    soilType: 'low',
-    maxSuggested: 8,
-  },
-  lowFinal: {
-    label: '低濃度・最終処分',
-    emoji: '🟡🗑️',
-    description: '最終処分場への搬入として受け入れる最大量（ゲーム全体）',
-    soilType: 'low',
-    maxSuggested: 6,
-  },
-  highReduction: {
-    label: '高濃度・減容化',
-    emoji: '🔴⚗️',
-    description: '洗浄・分別処理（減容化）として受け入れる最大量（ゲーム全体）',
-    soilType: 'high',
-    maxSuggested: 4,
-  },
-  highDirectFinal: {
-    label: '高濃度・直接最終処分',
-    emoji: '🔴🗑️',
-    description: '高濃度のまま最終処分場へ搬入する最大量（ゲーム全体）。「不可」も選べます',
-    soilType: 'high',
-    maxSuggested: 3,
-  },
-};
+  const medium = getMediumQuantity(playerCount);
+  const small = getSmallQuantity(playerCount);
+  const max = medium + 2;
 
-interface LimitSliderProps {
-  limitKey: LimitKey;
-  value: number | null;
-  recommended: number | null;
-  equalShare: number;
-  onChange: (key: LimitKey, value: number | null) => void;
-}
+  const [reuseLimit, setReuseLimit] = useState(medium);
+  const [directLimit, setDirectLimit] = useState(small);
+  const [reductionLimit, setReductionLimit] = useState(medium);
+  const [anxious, setAnxious] = useState<ProcessingMethod | 'none'>('none');
 
-function LimitSlider({ limitKey, value, recommended, equalShare, onChange }: LimitSliderProps) {
-  const info = LIMIT_INFO[limitKey];
-  const isDisabled = value === null;
-  const max = info.maxSuggested;
-
-  return (
-    <div className="bg-white border-2 border-stone-200 rounded-xl p-4">
-      <div className="flex items-start justify-between mb-2">
-        <div className="flex-1">
-          <p className="text-sm font-semibold text-stone-800">{info.emoji} {info.label}</p>
-          <p className="text-xs text-stone-500 mt-0.5 leading-relaxed">{info.description}</p>
-        </div>
-        {/* 高濃度直接処分は不可チェック */}
-        {limitKey === 'highDirectFinal' && (
-          <label className="flex items-center gap-1.5 cursor-pointer ml-2 flex-shrink-0">
-            <input
-              type="checkbox"
-              checked={value === null}
-              onChange={e => onChange(limitKey, e.target.checked ? null : 0)}
-              className="w-4 h-4 accent-red-500"
-            />
-            <span className="text-xs text-red-600 font-semibold whitespace-nowrap">受入不可</span>
-          </label>
-        )}
-      </div>
-
-      {isDisabled ? (
-        <div className="bg-red-50 border border-red-200 rounded-lg px-3 py-2 text-xs text-red-600 text-center font-semibold">
-          この処分方法は受け入れない
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {/* スライダー */}
-          <input
-            type="range"
-            min={0}
-            max={max}
-            value={value ?? 0}
-            onChange={e => onChange(limitKey, parseInt(e.target.value))}
-            className="w-full accent-indigo-600"
-          />
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-stone-400">0</span>
-            <div className="flex items-center gap-3">
-              {recommended !== null && (
-                <span className="text-indigo-500">
-                  推奨: <strong>{recommended}</strong>
-                </span>
-              )}
-              <span className="text-stone-400">均等: <strong>{equalShare}</strong></span>
-            </div>
-            <span className="text-stone-400">{max}+</span>
-          </div>
-          <div className="text-center">
-            <span className="text-2xl font-bold text-indigo-600">{value}</span>
-            <span className="text-stone-500 text-sm ml-1">単位まで</span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function Phase2AcceptanceLimits({
-  state,
-  onSetLimits,
-  onComplete,
-}: Phase2AcceptanceLimitsProps) {
-  const currentPlayerId = state.ui.currentPlayerId;
-  const currentPlayer = state.players.find(p => p.id === currentPlayerId);
-  const regionId = state.playerRegionMap[currentPlayerId];
-  const region = state.regions.find(r => r.id === regionId);
-  const profile = state.residentProfiles[regionId];
-
-  // 推奨値を計算
-  const recommended = profile && region ? calcRecommendedLimits(region, profile) : null;
-
-  // 初期値設定
-  const [limits, setLimits] = useState<AcceptanceLimits>(() => {
-    if (profile?.acceptanceLimits && (profile.acceptanceLimits.lowReuse > 0 || profile.acceptanceLimits.lowFinal > 0)) {
-      return profile.acceptanceLimits;
-    }
-    return recommended ?? {
-      lowReuse: GAME_CONSTANTS.EQUAL_SHARE_LOW,
-      lowFinal: 2,
-      highReduction: GAME_CONSTANTS.EQUAL_SHARE_HIGH,
-      highDirectFinal: 1,
-    };
-  });
-
-  // 推奨値が変わったら初期化
+  // 既存データがあれば復元
   useEffect(() => {
-    if (recommended) {
-      setLimits(recommended);
+    if (existing) {
+      setReuseLimit(existing.reuseLimit);
+      setDirectLimit(existing.directLimit);
+      setReductionLimit(existing.reductionLimit);
+      setAnxious(existing.anxiousMethod);
+    } else {
+      setReuseLimit(medium);
+      setDirectLimit(small);
+      setReductionLimit(medium);
+      setAnxious('none');
     }
-  }, [currentPlayerId]);
+  }, [regionId, existing, medium, small]);
 
-  const handleChange = (key: LimitKey, value: number | null) => {
-    setLimits(prev => ({ ...prev, [key]: value }));
+  const handleSave = () => {
+    if (!regionId) return;
+    onSetCondition({
+      regionId,
+      reuseLimit,
+      directLimit,
+      reductionLimit,
+      anxiousMethod: anxious,
+    });
+    onNext();
   };
 
-  const equalShareLow = calcEqualShareHint(state.playerCount, 'low');
-  const equalShareHigh = calcEqualShareHint(state.playerCount, 'high');
-
-  // 価値観の確認
-  const nCard = profile?.valueCards.nature_safety;
-  const fCard = profile?.valueCards.fairness;
-  const cCard = profile?.valueCards.cost;
-
-  const allPlayersComplete = state.players.every(p => {
-    const rid = state.playerRegionMap[p.id];
-    const prof = state.residentProfiles[rid];
-    return prof && (prof.acceptanceLimits.lowReuse > 0 || prof.acceptanceLimits.lowFinal > 0 || prof.acceptanceLimits.highReduction > 0);
-  });
-
   return (
-    <div className="min-h-screen bg-[#f5f4f0] flex flex-col pb-6">
-      {/* ヘッダー */}
-      <div className="bg-white border-b border-stone-200 px-4 py-3">
-        <div className="flex items-center justify-between max-w-lg mx-auto">
-          <div>
-            <p className="text-xs text-stone-500">フェーズ2 · 受入上限設定</p>
-            <p className="font-bold text-stone-800">
-              {currentPlayer?.name}
-              <span className="font-normal text-stone-500 text-sm ml-2">({region?.name})</span>
-            </p>
+    <div className="min-h-screen p-4 pb-24" style={{ background: 'var(--paper)' }}>
+      <div className="max-w-2xl mx-auto">
+        {/* ヘッダー */}
+        <div className="mb-4 animate-fade-in">
+          <div className="flex items-center gap-2 mb-1">
+            <div className="px-2 py-0.5 rounded text-xs font-bold tracking-wider" style={{ background: 'var(--paper-dark)', color: 'var(--line)' }}>
+              フェーズ2
+            </div>
+            <span className="text-sm" style={{ color: 'var(--line)' }}>住民側の受入条件を決める</span>
           </div>
-          <div className="flex gap-1">
-            {state.players.map(p => {
-              const rid = state.playerRegionMap[p.id];
-              const prof = state.residentProfiles[rid];
-              const done = prof && (prof.acceptanceLimits.lowReuse > 0 || prof.acceptanceLimits.lowFinal > 0);
+          <h2 className="text-xl font-bold">
+            <span style={{ color: '#2D4A6A' }}>{currentPlayer?.name}</span> さんの番
+          </h2>
+          <p className="text-sm mt-1" style={{ color: '#555' }}>
+            担当地域：<strong>{region?.name}</strong>
+          </p>
+        </div>
+
+        {/* 地域の住民カード確認 */}
+        {selected && (
+          <div className="card-base-paper p-3 mb-4 animate-fade-in">
+            <div className="text-xs font-bold mb-2" style={{ color: 'var(--line)' }}>
+              {region?.name}の住民カード
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {selected.nature_safety && (
+                <div className="text-xs px-2 py-1 rounded" style={{ background: '#E8F5E9', color: '#2E7D32', border: '1px solid #4CAF50' }}>
+                  自然と安心 {selected.nature_safety.option}：{selected.nature_safety.title}
+                </div>
+              )}
+              {selected.fairness && (
+                <div className="text-xs px-2 py-1 rounded" style={{ background: 'var(--ok-bg)', color: 'var(--ok)', border: '1px solid var(--ok)' }}>
+                  分け方 {selected.fairness.option}：{selected.fairness.title}
+                </div>
+              )}
+              {selected.cost && (
+                <div className="text-xs px-2 py-1 rounded" style={{ background: 'var(--reduction-bg)', color: 'var(--reduction)', border: '1px solid var(--reduction)' }}>
+                  費用 {selected.cost.option}：{selected.cost.title}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 受入条件の目安 */}
+        <div className="mb-4 p-3 rounded text-xs" style={{ background: 'var(--paper-dark)', color: '#555' }}>
+          <strong>目安：</strong>均等分担は1地域あたり約{medium}個。
+          地域補正（{region && (region.regionModifier > 0 ? `+${region.regionModifier}` : region.regionModifier)}）を考慮して調整してください。
+          価値観カードの傾向（{selected?.nature_safety?.gameEffect}など）も参考に。
+        </div>
+
+        {/* 受入条件入力 */}
+        <div className="flex flex-col gap-3 mb-4">
+          <LimitInput
+            method="reuse"
+            label="再生利用なら何個まで"
+            value={reuseLimit}
+            onChange={setReuseLimit}
+            min={0}
+            max={max}
+            medium={medium}
+            small={small}
+          />
+          <LimitInput
+            method="direct"
+            label="直接最終処分なら何個まで"
+            value={directLimit}
+            onChange={setDirectLimit}
+            min={0}
+            max={max}
+            medium={medium}
+            small={small}
+          />
+          <LimitInput
+            method="reduction"
+            label="減容化なら何個まで"
+            value={reductionLimit}
+            onChange={setReductionLimit}
+            min={0}
+            max={max}
+            medium={medium}
+            small={small}
+          />
+        </div>
+
+        {/* 特に不安が強い処理方法 */}
+        <div className="card-base p-3 mb-4">
+          <div className="font-bold text-sm mb-2">特に不安が強い処理方法</div>
+          <p className="text-xs mb-3" style={{ color: '#666' }}>
+            住民として特に心配・不安に感じる処理方法を1つ選んでください（「特になし」でも可）。
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {(['reuse', 'direct', 'reduction', 'none'] as const).map(m => {
+              const isAnxious = anxious === m;
               return (
-                <div
-                  key={p.id}
-                  className={`w-2.5 h-2.5 rounded-full ${done ? 'bg-green-500' : p.id === currentPlayerId ? 'bg-indigo-500' : 'bg-stone-200'}`}
-                />
+                <button
+                  key={m}
+                  onClick={() => setAnxious(m)}
+                  className={`px-3 py-1.5 rounded text-sm border-2 transition-all ${isAnxious ? 'font-bold' : ''}`}
+                  style={{
+                    borderColor: isAnxious ? 'var(--no)' : 'var(--line)',
+                    background: isAnxious ? 'var(--no-bg)' : 'white',
+                    color: isAnxious ? 'var(--no)' : 'var(--ink)',
+                  }}
+                >
+                  {m === 'none' ? '特になし' : PROCESSING_METHODS[m].label}
+                  {isAnxious && m !== 'none' && ' ⚠'}
+                </button>
               );
             })}
           </div>
         </div>
-      </div>
 
-      <div className="flex-1 px-4 py-6 max-w-lg mx-auto w-full space-y-4">
-        {/* 端末渡し指示 */}
-        <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 flex items-center gap-3">
-          <span className="text-2xl">📱</span>
-          <div>
-            <p className="text-sm font-semibold text-blue-700">{currentPlayer?.name}さんが操作してください</p>
-            <p className="text-xs text-blue-600">自地域の受け入れ可能量を設定する</p>
-          </div>
-        </div>
-
-        {/* 価値観の確認 */}
-        {profile && (
-          <div className="bg-white border border-stone-200 rounded-xl p-4">
-            <p className="text-xs font-semibold text-stone-500 mb-2">あなたの地域の住民の考え方</p>
-            <div className="space-y-1">
-              {[
-                { cat: 'nature_safety', card: nCard },
-                { cat: 'fairness', card: fCard },
-                { cat: 'cost', card: cCard },
-              ].map(({ cat, card }) => {
-                const info = VALUE_CATEGORY_INFO[cat as keyof typeof VALUE_CATEGORY_INFO];
-                return (
-                  <div key={cat} className="flex items-center gap-2 text-xs">
-                    <span>{info.emoji}</span>
-                    <span className="text-stone-400 w-20 flex-shrink-0">{info.label}</span>
-                    <span className="font-medium text-stone-700">{card?.title ?? '未設定'}</span>
-                  </div>
-                );
-              })}
+        {/* 確認 */}
+        <div className="card-base p-3 mb-4 text-sm" style={{ border: '1px solid var(--line)' }}>
+          <div className="font-bold mb-2 text-xs" style={{ color: 'var(--line)' }}>設定内容の確認</div>
+          <div className="grid grid-cols-3 gap-2">
+            <div className="text-center">
+              <ProcessingBadge method="reuse" size="sm" />
+              <div className="font-bold text-lg mt-1">{reuseLimit}<span className="text-sm font-normal">個まで</span></div>
             </div>
-            {recommended && (
-              <div className="mt-3 pt-3 border-t border-stone-100">
-                <p className="text-xs text-indigo-600 font-medium">
-                  💡 価値観から算出した推奨上限が自動入力されています。調整可能です。
-                </p>
-              </div>
-            )}
+            <div className="text-center">
+              <ProcessingBadge method="direct" size="sm" />
+              <div className="font-bold text-lg mt-1">{directLimit}<span className="text-sm font-normal">個まで</span></div>
+            </div>
+            <div className="text-center">
+              <ProcessingBadge method="reduction" size="sm" />
+              <div className="font-bold text-lg mt-1">{reductionLimit}<span className="text-sm font-normal">個まで</span></div>
+            </div>
           </div>
-        )}
-
-        {/* 均等分担目安 */}
-        <InfoBox title="均等分担の目安（参考）" variant="neutral">
-          <div className="flex gap-4 mt-1">
-            <span>🟡 低濃度: <strong>{equalShareLow}×2ラウンド</strong></span>
-            <span>🔴 高濃度: <strong>{equalShareHigh}×2ラウンド</strong></span>
-          </div>
-          <p className="text-xs text-stone-500 mt-1">上記は全6地域が均等に分けた場合の目安です</p>
-        </InfoBox>
-
-        {/* 上限スライダー */}
-        <div className="space-y-3">
-          {(Object.keys(LIMIT_INFO) as LimitKey[]).map(key => (
-            <LimitSlider
-              key={key}
-              limitKey={key}
-              value={limits[key]}
-              recommended={recommended ? recommended[key] : null}
-              equalShare={key === 'lowReuse' || key === 'lowFinal' ? equalShareLow : equalShareHigh}
-              onChange={handleChange}
-            />
-          ))}
+          {anxious !== 'none' && (
+            <div className="mt-2 text-xs px-2 py-1 rounded" style={{ background: 'var(--no-bg)', color: 'var(--no)' }}>
+              ⚠ 特に不安：{PROCESSING_METHODS[anxious].label}
+            </div>
+          )}
         </div>
 
-        {/* 決定ボタン */}
-        <PrimaryButton
-          onClick={() => {
-            onSetLimits(currentPlayerId, limits);
-            onComplete();
-          }}
-          size="lg"
-          className="w-full"
+        {/* ボタン */}
+        <div className="fixed bottom-0 left-0 right-0 p-4 border-t" style={{ background: 'var(--paper)', borderColor: 'var(--line)' }}>
+          <div className="max-w-2xl mx-auto">
+            <button onClick={handleSave} className="btn-primary w-full py-2.5 text-sm">
+              {players.findIndex(p => p.id === ui.currentPlayerId) < players.length - 1
+                ? '保存して次のプレイヤーへ →'
+                : '保存してフェーズ3へ進む →'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// 受入条件スライダー入力
+function LimitInput({
+  method,
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  medium,
+  small,
+}: {
+  method: ProcessingMethod;
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  min: number;
+  max: number;
+  medium: number;
+  small: number;
+}) {
+  const info = PROCESSING_METHODS[method];
+
+  return (
+    <div className="card-base p-3">
+      <div className="flex items-center gap-2 mb-2">
+        <ProcessingBadge method={method} size="sm" showCost />
+        <span className="text-sm" style={{ color: '#555' }}>{label}</span>
+      </div>
+      <div className="flex items-center gap-3">
+        <input
+          type="range"
+          min={min}
+          max={max}
+          value={value}
+          onChange={e => onChange(parseInt(e.target.value))}
+          className="flex-1 accent-current"
+          style={{ accentColor: info.color }}
+        />
+        <div className="w-16 text-center">
+          <span className="text-2xl font-bold" style={{ color: info.color }}>{value}</span>
+          <span className="text-xs" style={{ color: 'var(--line)' }}>個</span>
+        </div>
+      </div>
+      <div className="flex gap-3 mt-1 text-xs" style={{ color: 'var(--line)' }}>
+        <button
+          onClick={() => onChange(0)}
+          className="hover:underline"
+          style={{ color: value === 0 ? info.color : 'var(--line)' }}
         >
-          {allPlayersComplete ? '全員完了！ラウンドへ →' : '決定！次のプレイヤーへ →'}
-        </PrimaryButton>
+          受け入れない(0)
+        </button>
+        <button
+          onClick={() => onChange(small)}
+          className="hover:underline"
+          style={{ color: value === small ? info.color : 'var(--line)' }}
+        >
+          少なめ({small})
+        </button>
+        <button
+          onClick={() => onChange(medium)}
+          className="hover:underline"
+          style={{ color: value === medium ? info.color : 'var(--line)' }}
+        >
+          中くらい({medium})
+        </button>
       </div>
     </div>
   );

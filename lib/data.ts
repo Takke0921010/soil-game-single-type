@@ -1,445 +1,244 @@
-// ===== ゲームデータ定義 =====
-// 除去土壌処理ゲーム デジタル試作版
+// ===== ゲームデータ: 一種類版 =====
 
-import type {
-  Region,
-  ValueCard,
-  ProposalCard,
-  EventCard,
-  Player,
-} from './types';
+import type { Region, ValueCard } from './types';
 
-// ===== 地域データ（6地域） =====
+// ===== 地域データ（試作用仮データ・6地域）=====
 
-export const REGIONS: Region[] = [
+export const ALL_REGIONS: Region[] = [
+  {
+    id: 'hokkaido',
+    name: '北海道・道北',
+    recognitionLevel: 2,
+    acceptanceMood: 2,
+    transportCost: 4,
+    geographicCondition: '広大な農地・低地震リスクだが遠距離',
+    regionModifier: -1,
+    shortDescription: '距離が遠く輸送費が高い。認知度が低いため理解醸成が必要。',
+  },
   {
     id: 'tohoku',
-    name: '東北北部',
-    prefecture: '青森・岩手・秋田',
-    awareness: 3,
-    receptivity: 3,
-    transportCost: 2,
-    geographicRisk: 2,
-    roundLimit: 6,
-    areaCorrection: 1.1,
-    description: '広大な農地と森林を持つ。再生利用に対して比較的柔軟だが、農業への影響を懸念する声もある。',
+    name: '東北・岩手',
+    recognitionLevel: 4,
+    acceptanceMood: 3,
+    transportCost: 1,
+    geographicCondition: '福島近隣・山間部に候補地あり',
+    regionModifier: 1,
+    shortDescription: '福島に近く輸送費が低い。認知度は高く受容度もやや高め。',
   },
   {
     id: 'kanto',
-    name: '関東',
-    prefecture: '茨城・栃木・群馬',
-    awareness: 4,
-    receptivity: 2,
-    transportCost: 1,
-    geographicRisk: 3,
-    roundLimit: 5,
-    areaCorrection: 0.9,
-    description: '都市近郊で情報へのアクセスが高い。安全性への関心が強く、透明な情報公開が重要。',
+    name: '関東・茨城',
+    recognitionLevel: 4,
+    acceptanceMood: 2,
+    transportCost: 2,
+    geographicCondition: '福島に近いが人口密度が高い',
+    regionModifier: 0,
+    shortDescription: '福島に近く輸送費は低め。人口密度が高く住民合意が難しい。',
   },
   {
     id: 'chubu',
-    name: '中部',
-    prefecture: '長野・新潟・山梨',
-    awareness: 2,
-    receptivity: 3,
+    name: '中部・長野',
+    recognitionLevel: 3,
+    acceptanceMood: 3,
     transportCost: 2,
-    geographicRisk: 3,
-    roundLimit: 5,
-    areaCorrection: 1.0,
-    description: '山岳地帯が多く地震リスクに敏感。輸送インフラの整備が課題だが、受容度は中程度。',
+    geographicCondition: '山岳地帯・候補地あり・中距離',
+    regionModifier: 1,
+    shortDescription: '山間部に候補地があり条件は比較的良い。中距離で費用も中程度。',
   },
   {
-    id: 'kinki',
-    name: '近畿',
-    prefecture: '兵庫・京都・奈良',
-    awareness: 3,
-    receptivity: 2,
+    id: 'kansai',
+    name: '関西',
+    recognitionLevel: 3,
+    acceptanceMood: 2,
     transportCost: 3,
-    geographicRisk: 2,
-    roundLimit: 4,
-    areaCorrection: 0.8,
-    description: '人口密度が高く、住民の声が政策に反映されやすい。輸送コストが高い点が課題。',
-  },
-  {
-    id: 'chugoku',
-    name: '中国・四国',
-    prefecture: '岡山・広島・愛媛',
-    awareness: 2,
-    receptivity: 4,
-    transportCost: 3,
-    geographicRisk: 1,
-    roundLimit: 6,
-    areaCorrection: 1.2,
-    description: '地理リスクが低く受容度が高い。輸送距離が長いためコストは課題だが最終処分候補として有力。',
+    geographicCondition: '都市部近接・地価高め・政治的感度高い',
+    regionModifier: -1,
+    shortDescription: '都市部が近く住民合意が難しい。政治的感度が高い地域。',
   },
   {
     id: 'kyushu',
-    name: '九州',
-    prefecture: '福岡・熊本・鹿児島',
-    awareness: 2,
-    receptivity: 3,
+    name: '九州・熊本',
+    recognitionLevel: 2,
+    acceptanceMood: 3,
     transportCost: 4,
-    geographicRisk: 3,
-    roundLimit: 5,
-    areaCorrection: 1.0,
-    description: '火山活動による地質リスクがある一方、広い土地と受容度を持つ。輸送コストが最も高い。',
+    geographicCondition: '遠距離・候補地はあるが地震リスクあり',
+    regionModifier: 0,
+    shortDescription: '遠距離で輸送費が高い。候補地はあるが地震リスクも考慮が必要。',
   },
 ];
 
-// ===== 価値観カード（各カテゴリ3枚 × 3カテゴリ = 9枚） =====
+// ===== 価値観カード（3カテゴリ × 3枚 = 9枚）=====
 
 export const VALUE_CARDS: ValueCard[] = [
   // 自然と安心
   {
-    id: 'ns_a',
+    id: 'nature_A',
     category: 'nature_safety',
     option: 'A',
-    title: 'とにかく慎重に',
-    description: '放射線への懸念を最優先に。安全が確認されるまでは極力受け入れを控えたい。',
-    cautionMultiplier: 0.6,
-    color: 'green',
+    title: '慎重に進めてほしい',
+    description: '少しでも不安が残るなら、土はなるべく他の場所で使わず、慎重に扱ってほしい。',
+    gameEffect: '受入条件は少なめになりやすい',
   },
   {
-    id: 'ns_b',
+    id: 'nature_B',
     category: 'nature_safety',
     option: 'B',
-    title: '安全なら少しずつ',
-    description: '科学的な安全基準を守るなら、段階的に受け入れることは検討できる。',
-    cautionMultiplier: 1.0,
-    color: 'green',
+    title: '安全が確かなら少しずつ',
+    description: '安全がきちんと確認されるなら、量を限って少しずつ進めるなら受け入れられる。',
+    gameEffect: '受入条件は標準的',
   },
   {
-    id: 'ns_c',
+    id: 'nature_C',
     category: 'nature_safety',
     option: 'C',
-    title: '安全なら方法は多様でよい',
-    description: '安全基準を満たすなら、再生利用も最終処分も柔軟に組み合わせてよい。',
-    cautionMultiplier: 1.4,
-    color: 'green',
+    title: '安全が確かなら方法を問わない',
+    description: '安全が十分に確かめられるなら、使う・埋めるなど、方法を一つに限らなくてもよい。',
+    gameEffect: '受入条件は多めにしやすい',
   },
 
   // みんなでどう分けるか
   {
-    id: 'fa_a',
+    id: 'fairness_A',
     category: 'fairness',
     option: 'A',
-    title: 'みんなで平等に分けて',
-    description: '一地域に集中させず、全国で公平に分担するべきだ。',
-    cautionMultiplier: 1.2,
-    color: 'blue',
+    title: '全国でできるだけ分けてほしい',
+    description: '一つの地域だけが大きな負担を負うのではなく、全国でできるだけ分け合う形にしてほしい。',
+    gameEffect: '均等分担の目安に寄せる',
   },
   {
-    id: 'fa_b',
+    id: 'fairness_B',
     category: 'fairness',
     option: 'B',
-    title: '受け入れやすい地域から',
-    description: '無理に均等にする必要はない。条件の合う地域から進める方が現実的だ。',
-    cautionMultiplier: 1.0,
-    color: 'blue',
+    title: '無理のない地域から少しずつ',
+    description: '最初から全国一律に進めるよりも、受け入れやすい条件の地域から少しずつ始めるなら理解できる。',
+    gameEffect: '地域補正をそのまま使う',
   },
   {
-    id: 'fa_c',
+    id: 'fairness_C',
     category: 'fairness',
     option: 'C',
-    title: '条件が合えば集中もあり',
-    description: '十分な補償と安全対策があれば、受け入れる地域に集中させることも検討できる。',
-    cautionMultiplier: 0.8,
-    color: 'blue',
+    title: '条件のよい地域が多めに担うのもやむをえない',
+    description: '安全や立地条件、費用面で無理が少ないなら、条件のよい地域がやや多めに担うのもやむをえない。',
+    gameEffect: '地域補正+1段階も可',
   },
 
   // お金の考え方
   {
-    id: 'co_a',
+    id: 'cost_A',
     category: 'cost',
     option: 'A',
-    title: 'お金をかけすぎたくない',
-    description: '国民の税金なのでコストを抑えることを重視したい。',
-    cautionMultiplier: 0.8,
-    color: 'amber',
+    title: '費用はできるだけ抑えてほしい',
+    description: '大事な問題だとしても、税金や費用はできるだけかけすぎないで進めてほしい。',
+    gameEffect: '高コストの処理は少なめになりやすい',
   },
   {
-    id: 'co_b',
+    id: 'cost_B',
     category: 'cost',
     option: 'B',
-    title: 'ある程度はしかたない',
-    description: '安全と公正のためなら、ある程度のコスト増は受け入れられる。',
-    cautionMultiplier: 1.0,
-    color: 'amber',
+    title: '納得できるならある程度の費用はしかたない',
+    description: 'きちんと説明があり、やり方にも納得できるなら、ある程度お金がかかるのはしかたない。',
+    gameEffect: '費用への感度は標準的',
   },
   {
-    id: 'co_c',
+    id: 'cost_C',
     category: 'cost',
     option: 'C',
-    title: 'コストより前進を優先',
-    description: 'コストがかかっても、問題を先送りにしないことの方が重要だ。',
-    cautionMultiplier: 1.2,
-    color: 'amber',
+    title: '早く確実に進むなら高い費用もやむをえない',
+    description: '長く止まるよりも、安全に前へ進めるために必要なら高い費用がかかってもやむをえない。',
+    gameEffect: '高コストでも必要なら認めやすい',
   },
 ];
 
-// ===== 提案カード =====
+// ===== 処理方法の定数 =====
 
-export const PROPOSAL_CARDS: ProposalCard[] = [
-  {
-    id: 'low_reuse_small',
-    name: '低濃度：少量再生利用',
-    description: '低濃度土壌を少量、道路盛土などとして再生利用する。リスクは低いが進みはゆっくり。',
-    soilType: 'low',
-    method: 'reuse',
-    lowReuse: 2,
-    lowFinal: 0,
-    highReduction: 0,
-    highDirectFinal: 0,
+export const PROCESSING_METHODS = {
+  reuse: {
+    id: 'reuse' as const,
+    label: '再生利用',
+    cost: 1,
+    color: '#3C7A57',
+    bgColor: '#E8F2EC',
+    description: '土を道路材などに再利用する方法',
+    costLabel: '費用1',
   },
-  {
-    id: 'low_reuse_medium',
-    name: '低濃度：中量再生利用',
-    description: '低濃度土壌を中量、農地や公共施設用地として再生利用する。効果的だが地域理解が必要。',
-    soilType: 'low',
-    method: 'reuse',
-    lowReuse: 4,
-    lowFinal: 0,
-    highReduction: 0,
-    highDirectFinal: 0,
+  direct: {
+    id: 'direct' as const,
+    label: '直接最終処分',
+    cost: 2,
+    color: '#2D2D2D',
+    bgColor: '#E8E8E8',
+    description: '専用施設に直接埋設・処分する方法',
+    costLabel: '費用2',
   },
-  {
-    id: 'low_final_small',
-    name: '低濃度：少量最終処分',
-    description: '低濃度土壌を少量、最終処分場に搬入する。確実だがコストがかかる。',
-    soilType: 'low',
-    method: 'final_disposal',
-    lowReuse: 0,
-    lowFinal: 2,
-    highReduction: 0,
-    highDirectFinal: 0,
+  reduction: {
+    id: 'reduction' as const,
+    label: '減容化',
+    cost: 3,
+    color: '#C79A2B',
+    bgColor: '#FBF3E0',
+    description: '焼却・選別で体積を減らしてから処分する方法',
+    costLabel: '費用3',
   },
-  {
-    id: 'low_final_medium',
-    name: '低濃度：中量最終処分',
-    description: '低濃度土壌を中量、最終処分場に搬入する。処理量は多いがコスト増大に注意。',
-    soilType: 'low',
-    method: 'final_disposal',
-    lowReuse: 0,
-    lowFinal: 4,
-    highReduction: 0,
-    highDirectFinal: 0,
+  reject: {
+    id: 'reject' as const,
+    label: '受け入れない',
+    cost: 0,
+    color: '#8B8B8B',
+    bgColor: '#F0F0F0',
+    description: 'この地域では受け入れない',
+    costLabel: '―',
   },
-  {
-    id: 'high_reduction_small',
-    name: '高濃度：少量減容化',
-    description: '高濃度土壌を少量、洗浄・分別処理で体積を減らす。処理後の土壌は低濃度化できる。',
-    soilType: 'high',
-    method: 'reduction',
-    lowReuse: 0,
-    lowFinal: 0,
-    highReduction: 1,
-    highDirectFinal: 0,
-  },
-  {
-    id: 'high_reduction_medium',
-    name: '高濃度：中量減容化',
-    description: '高濃度土壌を中量減容化する。施設整備が必要で初期コストがかかるが効果的。',
-    soilType: 'high',
-    method: 'reduction',
-    lowReuse: 0,
-    lowFinal: 0,
-    highReduction: 2,
-    highDirectFinal: 0,
-  },
-  {
-    id: 'high_direct_small',
-    name: '高濃度：少量直接最終処分',
-    description: '高濃度土壌をそのまま最終処分場に搬入する。コストが最も高く地域理解が最も難しい。',
-    soilType: 'high',
-    method: 'direct_final',
-    lowReuse: 0,
-    lowFinal: 0,
-    highReduction: 0,
-    highDirectFinal: 1,
-  },
-  {
-    id: 'skip',
-    name: '今回は見送る',
-    description: 'この地域での処理はこのラウンドでは行わない。土壌はそのまま福島に残る。',
-    soilType: null,
-    method: 'skip',
-    lowReuse: 0,
-    lowFinal: 0,
-    highReduction: 0,
-    highDirectFinal: 0,
-  },
-];
-
-// ===== イベントカード（8枚） =====
-
-export const EVENT_CARDS: EventCard[] = [
-  {
-    id: 'ev_receptivity_up',
-    name: '再生利用の理解が広まる',
-    description: '国内で再生利用の成功事例が報道され、中国・四国地域の受容度が上がった。',
-    emoji: '📰',
-    effect: {
-      type: 'receptivity',
-      targetRegionId: 'chugoku',
-      delta: 1,
-      message: '中国・四国地域の受容度が +1 上昇しました。',
-    },
-  },
-  {
-    id: 'ev_transport_up',
-    name: '輸送コスト増加',
-    description: '燃料費の高騰と輸送規制の強化で、九州への輸送コストが増加した。',
-    emoji: '🚛',
-    effect: {
-      type: 'transport_cost',
-      targetRegionId: 'kyushu',
-      delta: 1,
-      message: '九州地域の輸送コストが +1 上昇しました。',
-    },
-  },
-  {
-    id: 'ev_earthquake_concern',
-    name: '地震リスクへの懸念',
-    description: '中部地方で地震が発生し、最終処分地の地質安全性への懸念が高まった。',
-    emoji: '🏔️',
-    effect: {
-      type: 'receptivity',
-      targetRegionId: 'chubu',
-      delta: -1,
-      message: '中部地域の受容度が -1 低下しました。',
-    },
-  },
-  {
-    id: 'ev_awareness_up',
-    name: '認知度向上キャンペーン',
-    description: '環境省の広報活動が功を奏し、関東地域での除去土壌への正確な理解が広まった。',
-    emoji: '📢',
-    effect: {
-      type: 'awareness',
-      targetRegionId: 'kanto',
-      delta: 1,
-      message: '関東地域の認知度が +1 上昇しました。',
-    },
-  },
-  {
-    id: 'ev_limit_up',
-    name: '処分場整備が進む',
-    description: '東北北部での新たな処理施設整備により、受入キャパシティが増加した。',
-    emoji: '🏗️',
-    effect: {
-      type: 'round_limit',
-      targetRegionId: 'tohoku',
-      delta: 2,
-      message: '東北北部のラウンド受入上限が +2 増加しました。',
-    },
-  },
-  {
-    id: 'ev_receptivity_kanto_down',
-    name: '報道による懸念増加',
-    description: '一部メディアで関東の受入計画が批判的に報じられ、住民の懸念が高まった。',
-    emoji: '📺',
-    effect: {
-      type: 'receptivity',
-      targetRegionId: 'kanto',
-      delta: -1,
-      message: '関東地域の受容度が -1 低下しました。',
-    },
-  },
-  {
-    id: 'ev_kinki_open',
-    name: '近畿で対話集会が開かれる',
-    description: '近畿地域で住民対話集会が成功し、受容度が上昇した。',
-    emoji: '🤝',
-    effect: {
-      type: 'receptivity',
-      targetRegionId: 'kinki',
-      delta: 1,
-      message: '近畿地域の受容度が +1 上昇しました。',
-    },
-  },
-  {
-    id: 'ev_all_awareness',
-    name: '全国的な関心の高まり',
-    description: '大きな報道をきっかけに除去土壌問題への全国的な関心が高まった。全地域で議論しやすくなる。',
-    emoji: '🌏',
-    effect: {
-      type: 'global',
-      targetRegionId: null,
-      delta: 0,
-      message: '全地域で認知度と議論のしやすさが高まりました。次のラウンドで追加提案カード1枚を使えます。',
-    },
-  },
-];
-
-// ===== デフォルトプレイヤー =====
-
-export const DEFAULT_PLAYERS: Player[] = [
-  { id: 1, name: 'プレイヤー1' },
-  { id: 2, name: 'プレイヤー2' },
-  { id: 3, name: 'プレイヤー3' },
-  { id: 4, name: 'プレイヤー4' },
-];
-
-// ===== ゲーム定数 =====
-
-export const GAME_CONSTANTS = {
-  INITIAL_LOW_SOIL: 24,
-  INITIAL_HIGH_SOIL: 12,
-  TOTAL_ROUNDS: 4,
-  REGIONS_PER_ROUND: 2,
-  MIN_PLAYERS: 3,
-  MAX_PLAYERS: 6,
-  DEFAULT_PLAYERS: 4,
-
-  // 処理費用（単位あたり）
-  COST_LOW_REUSE: 1,
-  COST_LOW_FINAL: 2,
-  COST_HIGH_REDUCTION: 2,
-  COST_HIGH_DIRECT: 3,
-
-  // 均等分担目安（全土壌 / 6地域）
-  EQUAL_SHARE_LOW: 4,   // 24 / 6
-  EQUAL_SHARE_HIGH: 2,  // 12 / 6
 } as const;
 
-// ===== ラウンドの地域割り当て（事前に固定） =====
-// 4ラウンド × 2地域 = 6地域すべて2回登場（一部は1回）
-// 試作版では固定順序で進行
-export const ROUND_REGION_SCHEDULE: string[][] = [
-  ['tohoku', 'kanto'],   // ラウンド1
-  ['chubu', 'kinki'],    // ラウンド2
-  ['chugoku', 'kyushu'], // ラウンド3
-  ['tohoku', 'chugoku'], // ラウンド4（2巡目・全体調整前の最終調整）
+// ===== 量の目安 =====
+
+/** 人数ごとの「中くらい」個数 */
+export function getMediumQuantity(playerCount: number): number {
+  const map: Record<number, number> = { 3: 8, 4: 6, 5: 5, 6: 4 };
+  return map[playerCount] ?? 6;
+}
+
+/** 人数ごとの「少なめ」個数 */
+export function getSmallQuantity(playerCount: number): number {
+  return Math.max(1, getMediumQuantity(playerCount) - 2);
+}
+
+/** 量レベルから個数を取得 */
+export function getQuantityValue(
+  level: 'small' | 'medium',
+  playerCount: number
+): number {
+  return level === 'medium' ? getMediumQuantity(playerCount) : getSmallQuantity(playerCount);
+}
+
+// ===== 提案リスト =====
+
+export type ProposalOption = {
+  id: string;
+  method: 'reuse' | 'direct' | 'reduction' | 'reject';
+  quantity: 'small' | 'medium' | null;
+  label: string;
+  shortLabel: string;
+};
+
+export const PROPOSAL_OPTIONS: ProposalOption[] = [
+  { id: 'A', method: 'reuse', quantity: 'small', label: '少なめの再生利用なら受け入れる', shortLabel: '再生利用・少' },
+  { id: 'B', method: 'reuse', quantity: 'medium', label: '中くらいの再生利用なら受け入れる', shortLabel: '再生利用・中' },
+  { id: 'C', method: 'direct', quantity: 'small', label: '少なめの直接最終処分なら受け入れる', shortLabel: '直接処分・少' },
+  { id: 'D', method: 'direct', quantity: 'medium', label: '中くらいの直接最終処分なら受け入れる', shortLabel: '直接処分・中' },
+  { id: 'E', method: 'reduction', quantity: 'medium', label: '減容化して少量だけ最終処分するなら受け入れる', shortLabel: '減容化' },
+  { id: 'F', method: 'reject', quantity: null, label: 'この地域では受け入れない', shortLabel: '受け入れない' },
 ];
 
-// ===== 価値観カードのカテゴリ情報 =====
+// ===== 費用計算 =====
 
-export const VALUE_CATEGORY_INFO = {
-  nature_safety: {
-    label: '自然と安心',
-    description: '環境への影響と住民の安心感についての考え方',
-    emoji: '🌿',
-    bgColor: 'bg-green-50',
-    borderColor: 'border-green-300',
-    textColor: 'text-green-800',
-    badgeColor: 'bg-green-100 text-green-700',
-  },
-  fairness: {
-    label: 'みんなでどう分けるか',
-    description: '負担の公平な分配についての考え方',
-    emoji: '⚖️',
-    bgColor: 'bg-blue-50',
-    borderColor: 'border-blue-300',
-    textColor: 'text-blue-800',
-    badgeColor: 'bg-blue-100 text-blue-700',
-  },
-  cost: {
-    label: 'お金の考え方',
-    description: 'コストと優先順位についての考え方',
-    emoji: '💰',
-    bgColor: 'bg-amber-50',
-    borderColor: 'border-amber-300',
-    textColor: 'text-amber-800',
-    badgeColor: 'bg-amber-100 text-amber-700',
-  },
-} as const;
+/** 1地域の総費用を計算 */
+export function calcRegionCost(
+  method: 'reuse' | 'direct' | 'reduction' | 'reject',
+  quantity: number,
+  transportCost: number
+): number {
+  if (method === 'reject') return 0;
+  const processingCost = PROCESSING_METHODS[method].cost;
+  return quantity * (transportCost + processingCost);
+}
